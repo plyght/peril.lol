@@ -64,6 +64,71 @@ function toTrack(
   };
 }
 
+function searchTerm(value: string) {
+  return value.replace(/[\\"]/g, "\\$&");
+}
+
+async function withAlbumCover(
+  track: ListenBrainzTrack | null,
+  album: string | undefined,
+  signal?: AbortSignal,
+) {
+  if (!track || track.art || !album) return track;
+
+  try {
+    const timeout = AbortSignal.timeout(4000);
+    const lookupSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
+    const params = new URLSearchParams({
+      query: `releasegroup:"${searchTerm(album)}" AND artist:"${searchTerm(track.artist)}"`,
+      fmt: "json",
+      limit: "10",
+    });
+    const response = await fetch(
+      `https://musicbrainz.org/ws/2/release-group/?${params}`,
+      {
+        cache: "force-cache",
+        headers: { "User-Agent": "peril.lol/1.0 (https://peril.lol)" },
+        signal: lookupSignal,
+      },
+    );
+    if (!response.ok) return track;
+
+    const data: {
+      "release-groups"?: {
+        id: string;
+        title: string;
+        "artist-credit"?: { name: string; joinphrase?: string }[];
+      }[];
+    } = await response.json();
+    const matches = data["release-groups"]?.filter((group) => {
+      const credit = group["artist-credit"]
+        ?.map(({ name, joinphrase }) => name + (joinphrase ?? ""))
+        .join("");
+      return (
+        group.title.toLowerCase() === album.toLowerCase() &&
+        credit?.toLowerCase() === track.artist.toLowerCase()
+      );
+    });
+    if (matches?.length !== 1) return track;
+
+    const id = encodeURIComponent(matches[0].id);
+    const archive = `https://coverartarchive.org/release-group/${id}`;
+    const covers = await fetch(`${archive}/`, {
+      cache: "force-cache",
+      signal: lookupSignal,
+    });
+    if (!covers.ok) return track;
+
+    const { images }: { images?: { front?: boolean }[] } = await covers.json();
+    if (images?.some(({ front }) => front))
+      return { ...track, art: `${archive}/front-250` };
+  } catch {
+    signal?.throwIfAborted();
+  }
+
+  return track;
+}
+
 export async function fetchListenBrainzTrack(signal?: AbortSignal) {
   const start = performance.now();
   const [current] = await getListens("playing-now", signal);
@@ -77,7 +142,8 @@ export async function fetchListenBrainzTrack(signal?: AbortSignal) {
 
   if (!live) {
     const [latest] = await getListens("listens?count=1", signal);
-    return toTrack(latest?.track_metadata, false);
+    const saved = latest?.track_metadata;
+    return withAlbumCover(toTrack(saved, false), saved?.release_name, signal);
   }
 
   try {
@@ -96,5 +162,5 @@ export async function fetchListenBrainzTrack(signal?: AbortSignal) {
     signal?.throwIfAborted();
   }
 
-  return live;
+  return withAlbumCover(live, metadata?.release_name, signal);
 }

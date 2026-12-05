@@ -73,7 +73,8 @@ test("keeps showing the live track when its cover lookup fails", async () => {
         release_name: "Field Day",
       }),
     )
-    .mockResolvedValueOnce(new Response(null, { status: 429 }));
+    .mockResolvedValueOnce(new Response(null, { status: 429 }))
+    .mockResolvedValueOnce(new Response(null, { status: 503 }));
 
   expect(await fetchListenBrainzTrack()).toEqual({
     track: "Who Was",
@@ -81,6 +82,45 @@ test("keeps showing the live track when its cover lookup fails", async () => {
     live: true,
     art: "",
   });
+});
+
+test("finds album art for a live track without a saved cover match", async () => {
+  const wolves = {
+    track_name: "Wolves",
+    artist_name: "Kanye West",
+    release_name: "The Life of Pablo",
+  };
+  const group = {
+    id: "8c18657a-6338-490d-a952-897663596b96",
+    title: "The Life of Pablo",
+    "artist-credit": [{ name: "Kanye West" }],
+  };
+  fetchMock = spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(payload(wolves))
+    .mockResolvedValueOnce(payload(wolves))
+    .mockResolvedValueOnce(
+      Response.json({
+        "release-groups": [
+          {
+            ...group,
+            id: "wrong-artist",
+            "artist-credit": [{ name: "Pablo" }],
+          },
+          group,
+        ],
+      }),
+    )
+    .mockResolvedValueOnce(Response.json({ images: [{ front: true }] }));
+
+  expect(await fetchListenBrainzTrack()).toEqual({
+    track: "Wolves",
+    artist: "Kanye West",
+    live: true,
+    art: "https://coverartarchive.org/release-group/8c18657a-6338-490d-a952-897663596b96/front-250",
+  });
+  expect(
+    new URL(String(fetchMock.mock.calls[2]?.[0])).searchParams.get("query"),
+  ).toBe('releasegroup:"The Life of Pablo" AND artist:"Kanye West"');
 });
 
 test("uses the latest saved listen and its cover when there is no live track", async () => {
