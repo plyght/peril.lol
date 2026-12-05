@@ -350,7 +350,7 @@ export function NowPlayingArt({
     return <span ref={containerRef} className="np-art-probe" aria-hidden />;
   }
 
-  const showing = (open || pinned) && !hidden;
+  const showing = loaded && (open || pinned) && !hidden;
 
   return createPortal(
     <span
@@ -398,7 +398,7 @@ export function NowPlayingArt({
             if (!businessCard)
               analysisRef.current = analyzeImage(event.currentTarget);
           }}
-          onError={() => setLoaded(true)}
+          onError={() => setLoaded(false)}
           className={`np-art-img${loaded && (revealing || revealed) ? " np-art-img-loaded" : ""}`}
         />
       )}

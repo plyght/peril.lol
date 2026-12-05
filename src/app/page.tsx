@@ -507,9 +507,9 @@ export default function Home() {
                 } as React.CSSProperties
               }
             >
-              {displayedTrack && (
+              {displayedTrack?.art && (
                 <NowPlayingArt
-                  key={displayedTrack.art || "no-cover"}
+                  key={displayedTrack.art}
                   src={displayedTrack.art}
                   anchorRef={nowPlayingDesktopRef}
                   originRef={containerRef}
