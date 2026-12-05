@@ -1,5 +1,15 @@
 import { afterEach, expect, spyOn, test, type Mock } from "bun:test";
-import { fetchListenBrainzTrack } from "../src/lib/listenbrainz";
+import {
+  fetchListenBrainzTrack,
+  listenBrainzProfile,
+} from "../src/lib/listenbrainz";
+
+const userApi = `https://api.listenbrainz.org/1${new URL(listenBrainzProfile).pathname}`;
+const sampleTrack = {
+  track_name: "Test track",
+  artist_name: "Test artist",
+  release_name: "Test album",
+};
 
 let fetchMock: Mock<typeof fetch> | undefined;
 
@@ -25,105 +35,103 @@ test("shows unmapped live tracks without cover artwork", async () => {
     art: "",
   });
   expect(fetchMock).toHaveBeenCalledTimes(1);
-  expect(fetchMock.mock.calls[0]?.[0]).toBe(
-    "https://api.listenbrainz.org/1/user/pliiight/playing-now",
-  );
+  expect(fetchMock.mock.calls[0]?.[0]).toBe(`${userApi}/playing-now`);
 });
 
 test("uses ListenBrainz's saved cover for the same live track and release", async () => {
-  const wido = {
-    track_name: "Who Was",
-    artist_name: "Wido",
-    release_name: "Field Day",
-  };
   const mapping = {
-    caa_id: 44056516030,
-    caa_release_mbid: "a3aa52ea-4f72-4929-a6ba-357a375ab743",
+    caa_id: 456,
+    caa_release_mbid: crypto.randomUUID(),
   };
+  const archiveKey = `mbid-${mapping.caa_release_mbid}`;
   fetchMock = spyOn(globalThis, "fetch")
-    .mockResolvedValueOnce(payload(wido))
+    .mockResolvedValueOnce(payload(sampleTrack))
     .mockResolvedValueOnce(
       payload(
         {
-          ...wido,
-          release_name: "Who Was - Single",
+          ...sampleTrack,
+          release_name: "Test single",
           mbid_mapping: { ...mapping, caa_id: 123 },
         },
-        { ...wido, mbid_mapping: mapping },
+        { ...sampleTrack, mbid_mapping: mapping },
       ),
     );
 
   expect(await fetchListenBrainzTrack()).toEqual({
-    track: "Who Was",
-    artist: "Wido",
+    track: sampleTrack.track_name,
+    artist: sampleTrack.artist_name,
     live: true,
-    art: "https://archive.org/download/mbid-a3aa52ea-4f72-4929-a6ba-357a375ab743/mbid-a3aa52ea-4f72-4929-a6ba-357a375ab743-44056516030_thumb250.jpg",
+    art: `https://archive.org/download/${archiveKey}/${archiveKey}-${mapping.caa_id}_thumb250.jpg`,
   });
-  expect(fetchMock.mock.calls[1]?.[0]).toBe(
-    "https://api.listenbrainz.org/1/user/pliiight/listens?count=10",
-  );
+  expect(fetchMock.mock.calls[1]?.[0]).toBe(`${userApi}/listens?count=10`);
 });
 
 test("keeps showing the live track when its cover lookup fails", async () => {
   fetchMock = spyOn(globalThis, "fetch")
-    .mockResolvedValueOnce(
-      payload({
-        track_name: "Who Was",
-        artist_name: "Wido",
-        release_name: "Field Day",
-      }),
-    )
+    .mockResolvedValueOnce(payload(sampleTrack))
     .mockResolvedValueOnce(new Response(null, { status: 429 }))
     .mockResolvedValueOnce(new Response(null, { status: 503 }));
 
   expect(await fetchListenBrainzTrack()).toEqual({
-    track: "Who Was",
-    artist: "Wido",
+    track: sampleTrack.track_name,
+    artist: sampleTrack.artist_name,
     live: true,
     art: "",
   });
 });
 
 test("finds album art for a live track without a saved cover match", async () => {
-  const wolves = {
-    track_name: "Wolves",
-    artist_name: "Kanye West",
-    release_name: "The Life of Pablo",
-  };
   const group = {
-    id: "8c18657a-6338-490d-a952-897663596b96",
-    title: "The Life of Pablo",
-    "artist-credit": [{ name: "Kanye West" }],
+    id: crypto.randomUUID(),
+    title: sampleTrack.release_name,
+    "artist-credit": [{ name: sampleTrack.artist_name }],
   };
+  const thumbnail = `https://coverartarchive.org/release/${crypto.randomUUID()}/456-250.jpg`;
   fetchMock = spyOn(globalThis, "fetch")
-    .mockResolvedValueOnce(payload(wolves))
-    .mockResolvedValueOnce(payload(wolves))
+    .mockResolvedValueOnce(payload(sampleTrack))
+    .mockResolvedValueOnce(payload(sampleTrack))
     .mockResolvedValueOnce(
       Response.json({
         "release-groups": [
           {
             ...group,
-            id: "wrong-artist",
-            "artist-credit": [{ name: "Pablo" }],
+            id: crypto.randomUUID(),
+            "artist-credit": [{ name: "Another artist" }],
           },
           group,
         ],
       }),
     )
-    .mockResolvedValueOnce(Response.json({ images: [{ front: true }] }));
+    .mockResolvedValueOnce(
+      Response.json({
+        images: [
+          { front: false },
+          {
+            front: true,
+            thumbnails: { 250: thumbnail.replace("https:", "http:") },
+          },
+        ],
+      }),
+    );
 
   expect(await fetchListenBrainzTrack()).toEqual({
-    track: "Wolves",
-    artist: "Kanye West",
+    track: sampleTrack.track_name,
+    artist: sampleTrack.artist_name,
     live: true,
-    art: "https://coverartarchive.org/release-group/8c18657a-6338-490d-a952-897663596b96/front-250",
+    art: thumbnail,
   });
   expect(
     new URL(String(fetchMock.mock.calls[2]?.[0])).searchParams.get("query"),
-  ).toBe('releasegroup:"The Life of Pablo" AND artist:"Kanye West"');
+  ).toBe(
+    `releasegroup:"${sampleTrack.release_name}" AND artist:"${sampleTrack.artist_name}"`,
+  );
+  expect(fetchMock.mock.calls[3]?.[0]).toBe(
+    `https://coverartarchive.org/release-group/${group.id}/`,
+  );
 });
 
 test("uses the latest saved listen and its cover when there is no live track", async () => {
+  const releaseId = crypto.randomUUID();
   fetchMock = spyOn(globalThis, "fetch")
     .mockResolvedValueOnce(payload())
     .mockResolvedValueOnce(
@@ -131,7 +139,7 @@ test("uses the latest saved listen and its cover when there is no live track", a
         track_name: "Last track",
         artist_name: "Artist",
         mbid_mapping: {
-          caa_release_mbid: "749f2eb1-4420-4e9a-bfbc-d2abd715c342",
+          caa_release_mbid: releaseId,
         },
       }),
     );
@@ -140,11 +148,9 @@ test("uses the latest saved listen and its cover when there is no live track", a
     track: "Last track",
     artist: "Artist",
     live: false,
-    art: "https://coverartarchive.org/release/749f2eb1-4420-4e9a-bfbc-d2abd715c342/front-250",
+    art: `https://coverartarchive.org/release/${releaseId}/front-250`,
   });
-  expect(fetchMock.mock.calls[1]?.[0]).toBe(
-    "https://api.listenbrainz.org/1/user/pliiight/listens?count=1",
-  );
+  expect(fetchMock.mock.calls[1]?.[0]).toBe(`${userApi}/listens?count=1`);
 });
 
 test("distinguishes a rate limit from an empty live response", async () => {

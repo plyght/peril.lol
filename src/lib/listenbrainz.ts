@@ -119,9 +119,23 @@ async function withAlbumCover(
     });
     if (!covers.ok) return track;
 
-    const { images }: { images?: { front?: boolean }[] } = await covers.json();
-    if (images?.some(({ front }) => front))
-      return { ...track, art: `${archive}/front-250` };
+    const {
+      images,
+    }: {
+      images?: { front?: boolean; thumbnails?: { 250?: string } }[];
+    } = await covers.json();
+    const front = images?.find((image) => image.front);
+    if (front) {
+      const thumbnail = new URL(
+        front.thumbnails?.[250] ?? `${archive}/front-250`,
+      );
+      if (thumbnail.protocol === "http:") thumbnail.protocol = "https:";
+      if (
+        thumbnail.protocol === "https:" &&
+        thumbnail.hostname === "coverartarchive.org"
+      )
+        return { ...track, art: thumbnail.href };
+    }
   } catch {
     signal?.throwIfAborted();
   }

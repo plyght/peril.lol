@@ -86,8 +86,9 @@ export default function Home() {
             const cached = sessionStorage.getItem(cacheKey);
             const cachedTs = sessionStorage.getItem(cacheTimeKey);
             if (cached && cachedTs && Date.now() - Number(cachedTs) < 30000) {
-              setNowPlaying(JSON.parse(cached));
-              return;
+              const cachedTrack: ListenBrainzTrack = JSON.parse(cached);
+              setNowPlaying(cachedTrack);
+              if (cachedTrack.art) return;
             }
           } catch {}
         }

@@ -304,6 +304,8 @@ export function NowPlayingArt({
     document.addEventListener("pointermove", move);
     document.addEventListener("pointerleave", hide);
     window.addEventListener("resize", place);
+    if (document.activeElement === el) focus();
+    else if (el.matches(":hover")) enter();
     if (placementRef)
       window.addEventListener("scroll", place, { passive: true });
     return () => {
