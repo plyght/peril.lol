@@ -13,6 +13,11 @@ import {
 import { NowPlayingArt } from "@/components/now-playing-art";
 import { SemicentricCard } from "@/components/semicentric-card";
 import { MobileAlbumCover } from "@/components/mobile-album-cover";
+import {
+  fetchListenBrainzTrack,
+  listenBrainzProfile,
+  type ListenBrainzTrack,
+} from "@/lib/listenbrainz";
 
 // Webring arrows are hidden for now. Markup below is kept intact — flip this to
 // true to bring them back.
@@ -33,19 +38,6 @@ declare global {
 }
 
 // last.fm hands back its own grey star for tracks with no cover — treat that as no art.
-const LASTFM_PLACEHOLDER = "2a96cbd8b46e442fc41c2b86b821562f";
-
-function coverFrom(
-  images: { size: string; "#text": string }[] | undefined,
-): string {
-  if (!images) return "";
-  const url =
-    images.find((i) => i.size === "extralarge")?.["#text"] ||
-    images.find((i) => i.size === "large")?.["#text"] ||
-    "";
-  return url && !url.includes(LASTFM_PLACEHOLDER) ? url : "";
-}
-
 export default function Home() {
   const sceneRef = useRef<{
     destroy: () => void;
@@ -63,18 +55,9 @@ export default function Home() {
     },
     [],
   );
-  const [nowPlaying, setNowPlaying] = useState<{
-    track: string;
-    artist: string;
-    live: boolean;
-    art: string;
-  } | null>(null);
-  const [displayedTrack, setDisplayedTrack] = useState<{
-    track: string;
-    artist: string;
-    live: boolean;
-    art: string;
-  } | null>(null);
+  const [nowPlaying, setNowPlaying] = useState<ListenBrainzTrack | null>(null);
+  const [displayedTrack, setDisplayedTrack] =
+    useState<ListenBrainzTrack | null>(null);
   const [isFading, setIsFading] = useState(false);
   const [npFetched, setNpFetched] = useState(false);
   const textRef = useRef<HTMLSpanElement>(null);
@@ -93,44 +76,43 @@ export default function Home() {
     null,
   );
 
-  const fetchNowPlaying = useCallback(async (skipCache = false) => {
-    try {
-      const cacheKey = "lastfm_now_playing";
-      const cacheTimeKey = "lastfm_now_playing_ts";
-      if (!skipCache) {
-        const cached = sessionStorage.getItem(cacheKey);
-        const cachedTs = sessionStorage.getItem(cacheTimeKey);
-        if (cached && cachedTs && Date.now() - Number(cachedTs) < 30000) {
-          setNowPlaying(JSON.parse(cached));
-          return;
+  const fetchNowPlaying = useCallback(
+    async (signal: AbortSignal, skipCache = false) => {
+      const cacheKey = "listenbrainz_now_playing";
+      const cacheTimeKey = "listenbrainz_now_playing_ts";
+      try {
+        if (!skipCache) {
+          try {
+            const cached = sessionStorage.getItem(cacheKey);
+            const cachedTs = sessionStorage.getItem(cacheTimeKey);
+            if (cached && cachedTs && Date.now() - Number(cachedTs) < 30000) {
+              setNowPlaying(JSON.parse(cached));
+              return;
+            }
+          } catch {}
         }
+
+        const track = await fetchListenBrainzTrack(signal);
+        if (signal.aborted) return;
+        setNowPlaying(track);
+        try {
+          if (track) {
+            sessionStorage.setItem(cacheKey, JSON.stringify(track));
+            sessionStorage.setItem(cacheTimeKey, String(Date.now()));
+          } else {
+            sessionStorage.removeItem(cacheKey);
+            sessionStorage.removeItem(cacheTimeKey);
+          }
+        } catch {}
+      } catch {
+        if (!signal.aborted)
+          setNowPlaying((previous) => previous && { ...previous, live: false });
+      } finally {
+        if (!signal.aborted) setNpFetched(true);
       }
-      const res = await fetch(
-        `https://ws.audioscrobbler.com/2.0/?method=user.getrecenttracks&user=plyght_&api_key=cd6b695e7b06661c8e90bdf322d8b7e2&format=json&limit=1`,
-      );
-      const data = await res.json();
-      const track = data?.recenttracks?.track?.[0];
-      if (track) {
-        const live = track["@attr"]?.nowplaying === "true";
-        const np = {
-          track: track.name,
-          artist: track.artist["#text"],
-          live,
-          art: coverFrom(track.image),
-        };
-        setNowPlaying(np);
-        sessionStorage.setItem(cacheKey, JSON.stringify(np));
-        sessionStorage.setItem(cacheTimeKey, String(Date.now()));
-      } else {
-        setNowPlaying(null);
-        sessionStorage.removeItem(cacheKey);
-      }
-    } catch {
-      setNowPlaying(null);
-    } finally {
-      setNpFetched(true);
-    }
-  }, []);
+    },
+    [],
+  );
 
   /*
     Hold the whole element invisible until the state is not just fetched but
@@ -140,9 +122,16 @@ export default function Home() {
   const npReady = npFetched && (!nowPlaying || displayedTrack !== null);
 
   useEffect(() => {
-    fetchNowPlaying();
-    const interval = setInterval(() => fetchNowPlaying(true), 30000);
-    return () => clearInterval(interval);
+    const controller = new AbortController();
+    fetchNowPlaying(controller.signal);
+    const interval = setInterval(
+      () => fetchNowPlaying(controller.signal, true),
+      30000,
+    );
+    return () => {
+      controller.abort();
+      clearInterval(interval);
+    };
   }, [fetchNowPlaying]);
 
   useEffect(() => {
@@ -508,7 +497,7 @@ export default function Home() {
           {isDesktop && (
             <a
               ref={nowPlayingDesktopRef}
-              href="https://www.last.fm/user/plyght_"
+              href={listenBrainzProfile}
               target="_blank"
               rel="noopener noreferrer"
               className={`now-playing now-playing-desktop serif${npReady ? " now-playing-ready" : ""}${displayedTrack?.live && !isFading ? " now-playing-live" : ""}${!overflowMeasured || needsMarquee ? " now-playing-overflow" : ""}${needsMarquee ? " now-playing-marquee" : ""}${isFading ? " now-playing-fading" : ""}`}
@@ -588,7 +577,7 @@ export default function Home() {
 
       {!isDesktop && displayedTrack && (
         <a
-          href="https://www.last.fm/user/plyght_"
+          href={listenBrainzProfile}
           target="_blank"
           rel="noopener noreferrer"
           className="now-playing serif mt-auto min-h-11 shrink-0 gap-3 pt-8 pb-3 text-[18px] leading-[1.4]"

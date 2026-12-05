@@ -4,39 +4,22 @@ import Image from "next/image";
 import { useEffect, useState } from "react";
 import { AsciiBars } from "./ascii-bars";
 
-interface Track {
-  name: string;
-  artist: string;
-  url: string;
-  image: string;
-  playing: boolean;
-}
-
-const LASTFM_USER = "plyght_";
-const LASTFM_API_KEY = "";
+import {
+  fetchListenBrainzTrack,
+  listenBrainzProfile,
+  type ListenBrainzTrack,
+} from "@/lib/listenbrainz";
 
 export function NowPlaying() {
-  const [track, setTrack] = useState<Track | null>(null);
+  const [track, setTrack] = useState<ListenBrainzTrack | null>(null);
 
   useEffect(() => {
-    if (!LASTFM_API_KEY) return;
+    const controller = new AbortController();
 
     async function fetchTrack() {
       try {
-        const res = await fetch(
-          `https://ws.audioscrobbler.com/2.0/?method=user.getrecenttracks&user=${LASTFM_USER}&api_key=${LASTFM_API_KEY}&format=json&limit=1`,
-        );
-        const data = await res.json();
-        const recent = data.recenttracks?.track?.[0];
-        if (recent) {
-          setTrack({
-            name: recent.name,
-            artist: recent.artist["#text"],
-            url: recent.url,
-            image: recent.image?.[1]?.["#text"] || "",
-            playing: recent["@attr"]?.nowplaying === "true",
-          });
-        }
+        const result = await fetchListenBrainzTrack(controller.signal);
+        if (!controller.signal.aborted) setTrack(result);
       } catch {
         // silently fail
       }
@@ -44,22 +27,25 @@ export function NowPlaying() {
 
     fetchTrack();
     const interval = setInterval(fetchTrack, 30000);
-    return () => clearInterval(interval);
+    return () => {
+      controller.abort();
+      clearInterval(interval);
+    };
   }, []);
 
   if (!track) return null;
 
   return (
     <a
-      href={track.url}
+      href={listenBrainzProfile}
       target="_blank"
       rel="noopener noreferrer"
       className="flex items-center gap-3"
       style={{ textDecoration: "none" }}
     >
-      {track.image && (
+      {track.art && (
         <Image
-          src={track.image}
+          src={track.art}
           alt=""
           width={32}
           height={32}
@@ -73,9 +59,9 @@ export function NowPlaying() {
       )}
       <div className="flex flex-col gap-0.5">
         <div className="flex items-center gap-2">
-          {track.playing && <AsciiBars />}
+          {track.live && <AsciiBars />}
           <span className="text-[12px]" style={{ color: "var(--color-text)" }}>
-            {track.name}
+            {track.track}
           </span>
         </div>
         <span
