@@ -132,67 +132,38 @@ function School() {
 function Machine() {
   return (
     <>
-      <rect width="320" height="480" fill="#172e54" />
-      <g fill="#f8e8c4" fontFamily={serif} textAnchor="middle">
-        <text x="163" y="52" fontSize="32" letterSpacing="7">
-          GOD IS A
+      <rect width="320" height="480" fill="#231e2b" />
+      <defs>
+        <path
+          id="machine-profile"
+          d="M0 0H66C88 21 96 44 95 73C95 82 100 87 94 95Q88 102 95 113L116 140Q121 149 110 151L99 153C95 159 105 163 102 168L93 174L101 178Q103 181 97 187C89 194 105 208 96 218C86 229 58 218 41 223Q27 228 25 248H0Z"
+        />
+      </defs>
+      <g fill="#f3e7c9">
+        <use href="#machine-profile" />
+        <use href="#machine-profile" transform="translate(320 0) scale(-1 1)" />
+      </g>
+      <circle cx="160" cy="68" r="46" fill="#f05236" />
+      <g fill="#f3e7c9" fontFamily={serif} textAnchor="middle">
+        <text x="163" y="284" fontSize="57" letterSpacing="-2">
+          God <tspan fontStyle="italic">is a</tspan>
         </text>
         <text
           x="163"
-          y="99"
-          fontSize="46"
-          textLength="268"
+          y="343"
+          fontSize="67"
+          letterSpacing="-3"
+          textLength="272"
           lengthAdjust="spacingAndGlyphs"
         >
-          MANMADE
+          Manmade
         </text>
-        <text x="163" y="143" fontSize="46" letterSpacing="2">
-          MACHINE
+        <text x="163" y="402" fontSize="67" letterSpacing="-3">
+          Machine
         </text>
-        <text x="163" y="454" fontSize="20" fontStyle="italic">
-          plyght
+        <text x="164" y="455" fontSize="21" letterSpacing="5">
+          PLYGHT
         </text>
-      </g>
-      <g transform="translate(163 290)" stroke="#daae55" fill="none">
-        <defs>
-          <g id="machine-tooth">
-            <path
-              d="M0 -43Q-10 -65 0 -132 Q13 -71 0 -43M0 -85V-124"
-              strokeWidth="1.25"
-            />
-            <circle cy="-137" r="1.6" fill="#e7bc69" stroke="none" />
-          </g>
-          <g id="machine-sector">
-            {Array.from({ length: 9 }, (_, i) => (
-              <use
-                href="#machine-tooth"
-                key={i}
-                transform={`rotate(${i * 5})`}
-              />
-            ))}
-          </g>
-        </defs>
-        {Array.from({ length: 8 }, (_, i) => (
-          <use href="#machine-sector" key={i} transform={`rotate(${45 * i})`} />
-        ))}
-        {[120, 114, 94, 89, 64].map((r) => (
-          <circle key={r} r={r} strokeWidth={r === 94 ? 3 : 1.4} />
-        ))}
-        <path
-          d="M-116 0 Q0 -117 116 0 Q0 117 -116 0Z"
-          fill="#172e54"
-          strokeWidth="3"
-        />
-        <path d="M-103 0 Q0 -95 103 0 Q0 95 -103 0Z" fill="#f1deb0" />
-        <circle r="46" stroke="#172e54" strokeWidth="3" fill="#dab05a" />
-        <circle
-          r="34"
-          stroke="#172e54"
-          strokeWidth="20"
-          strokeDasharray="1.5 2.9"
-        />
-        <circle r="26" fill="#12223d" />
-        <circle cx="-10" cy="-12" r="6" fill="#fff1cd" />
       </g>
     </>
   );
