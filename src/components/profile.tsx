@@ -263,8 +263,8 @@ export function Profile() {
           </a>
           , and I’m the solo founder of <SemicentricCard />, a security and
           robotics company. I build things to solve problems I have and work on
-          ideas I believe in. Outside of school and work, I wrestle, cook, read,
-          and take photos.
+          ideas I believe in. Outside of school and work, I wrestle, read, and
+          take photos.
         </p>
       </div>
       <div className={styles.actions}>
