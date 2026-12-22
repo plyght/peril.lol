@@ -269,27 +269,36 @@ export function Profile() {
         <p>
           I’m a high school senior from D.C., and I’m currently an engineering
           intern at{" "}
-          <a
-            href="https://ghost.ai"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="underline-link"
-          >
-            Ghost
-          </a>
-          . I’ve also worked at{" "}
-          <a
-            href="https://char.com"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="underline-link"
-          >
-            Char
-          </a>
-          , and I’m the solo founder of <SemicentricCard />, a security and
-          robotics company. I build things to solve problems I have and work on
-          ideas I believe in. Outside of school and work, I wrestle, read, and
-          take photos.
+          <span className={styles.company}>
+            <a
+              href="https://ghost.ai"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline-link"
+            >
+              Ghost
+            </a>
+            .
+          </span>{" "}
+          I’ve also worked at{" "}
+          <span className={styles.company}>
+            <a
+              href="https://char.com"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline-link"
+            >
+              Char
+            </a>
+            ,
+          </span>{" "}
+          and I’m the solo founder of{" "}
+          <span className={styles.company}>
+            <SemicentricCard />,
+          </span>{" "}
+          a security and robotics company. I build things to solve problems I
+          have and work on ideas I believe in. Outside of school and work, I
+          wrestle, read, and take photos.
         </p>
       </div>
       <div className={styles.actions}>

@@ -79,6 +79,13 @@
       gap: 1px;
     }
   }
+  @container (height < 196px) {
+    .project > div {
+      min-height: 0;
+      line-height: 1.14;
+      gap: 0;
+    }
+  }
   @container (width < 310px) {
     .project p {
       font-size: 13px;
