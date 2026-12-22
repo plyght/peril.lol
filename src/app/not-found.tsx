@@ -1,5 +1,10 @@
 import Link from "next/link";
 
+export const metadata: import("next").Metadata = {
+  openGraph: { images: ["/og/404.png"] },
+  twitter: { card: "summary_large_image", images: ["/og/404.png"] },
+};
+
 export default function NotFound() {
   return (
     <div className="reveal text-center">

@@ -428,7 +428,7 @@
     padding-block: 28px 63px;
   }
   .layout[data-design="focus"] {
-    padding-block: clamp(14px, 10svh - 68px, 28px) 21px;
+    padding-block: clamp(8px, 5svh - 26px, 22px);
   }
   [data-design="focus"] .location {
     font-size: 13px;
@@ -582,5 +582,135 @@
 @keyframes appear {
   from {
     opacity: 0;
+  }
+}
+
+@media (width < 768px),
+  (pointer: coarse) and (orientation: landscape) and (height < 541px) {
+  .layout[data-design="focus"]:has(nav[data-work]) {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    height: calc(
+      100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom)
+    );
+  }
+  .section:has(nav[data-work]) {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    min-height: 0;
+  }
+  .section nav[data-work] + main {
+    container-type: size;
+  }
+  @media (height < 820px) {
+    .banner {
+      max-height: clamp(60px, 100svh - 560px, 147px);
+      object-fit: cover;
+    }
+    .banner,
+    [data-design="focus"] .sidebar {
+      margin-bottom: 9px;
+    }
+    [data-design="focus"] .bio {
+      margin-top: 9px;
+      font-size: 15px;
+      line-height: 1.4;
+    }
+    [data-design="focus"] .actions {
+      margin-top: 7px;
+    }
+    [data-design="focus"] .nav {
+      padding-block: 3px;
+    }
+  }
+  @media (height < 660px) {
+    [data-design="focus"] .bio {
+      margin-top: 6px;
+      line-height: 1.33;
+      font-size: 14px;
+    }
+    [data-design="focus"] .actions {
+      margin-top: 4px;
+    }
+  }
+  @media (height < 600px) {
+    .banner,
+    [data-design="focus"] .sidebar {
+      margin-bottom: 4px;
+    }
+    .banner {
+      max-height: clamp(36px, 100svh - 505px, 60px);
+    }
+    [data-design="focus"] .bio {
+      margin-top: 4px;
+      line-height: 1.28;
+    }
+  }
+  @media (orientation: portrait) and (height < 530px) {
+    .banner {
+      display: none;
+    }
+    [data-design="focus"] .bio {
+      font-size: 13px;
+    }
+  }
+  @media (orientation: landscape) and (height < 541px) {
+    .layout[data-design="focus"]:has(nav[data-work]) {
+      grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1.13fr);
+      gap: 22px;
+      max-width: 910px;
+      width: calc(100% - 32px);
+      padding-block: 8px;
+    }
+    .layout:has(nav[data-work]) .sidebar {
+      container-type: inline-size;
+      align-self: safe center;
+      margin-bottom: 0;
+    }
+    .layout:has(nav[data-work]) .bio {
+      font-size: clamp(13px, 5.45cqi, 14px);
+      line-height: 1.32;
+    }
+    .layout:has(nav[data-work]) .nav {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 3px;
+      padding-block: 3px;
+    }
+    .layout:has(nav[data-work]) .nav a {
+      justify-content: center;
+      height: 42px;
+      padding-inline: 0;
+      font-size: 14px;
+    }
+    .layout:has(nav[data-work]) .widthSwitch {
+      display: none;
+    }
+    .layout:has(nav[data-work]) .banner {
+      max-height: clamp(46px, 100svh - 286px, 110px);
+    }
+    @container (width < 265px) {
+      [data-design="focus"] .links {
+        font-size: 13px;
+      }
+    }
+    @container (width < 410px) {
+      [data-design="focus"] .actions {
+        gap: 12px;
+      }
+      [data-design="focus"] .links {
+        gap: 12px;
+      }
+      .links a svg,
+      .loop > span > span {
+        display: none;
+      }
+      .clip + .clip {
+        display: block;
+      }
+      .song {
+        line-height: 1.3;
+      }
+    }
   }
 }

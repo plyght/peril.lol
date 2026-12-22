@@ -24,9 +24,6 @@ jobs:
 
       - run: bun install --frozen-lockfile
 
-      - name: Generate OG images for new blog posts
-        run: bun run scripts/generate-og.tsx
-
       - run: bun run build
 
       - uses: actions/configure-pages@v5

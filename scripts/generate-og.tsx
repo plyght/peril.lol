@@ -1,181 +1,263 @@
-import satori from "satori";
 import { Resvg } from "@resvg/resvg-js";
-import {
-  writeFileSync,
-  readFileSync,
-  readdirSync,
-  existsSync,
-  mkdirSync,
-} from "fs";
-import { join } from "path";
-import matter from "gray-matter";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { createElement, type ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import satori from "satori";
+import sharp from "sharp";
+import { art, binding } from "../src/components/book-art";
+import { getAllPosts, type Post } from "../src/lib/blog";
 
-const WIDTH = 1200;
-const HEIGHT = 630;
+const assets = join(process.cwd(), "public");
+const width = 1200,
+  height = 630;
+const medium =
+  require.resolve("@expo-google-fonts/funnel-sans/500Medium/FunnelSans_500Medium.ttf");
+const regular =
+  require.resolve("@expo-google-fonts/funnel-sans/400Regular/FunnelSans_400Regular.ttf");
+const fonts = [
+  { name: "Funnel Sans", data: await readFile(regular), weight: 400 as const },
+  { name: "Funnel Sans", data: await readFile(medium), weight: 500 as const },
+];
+const bookFonts = {
+  loadSystemFonts: false,
+  defaultFontFamily: "Funnel Sans",
+  sansSerifFamily: "Funnel Sans",
+  serifFamily: "Tinos",
+  fontFiles: [
+    regular,
+    medium,
+    require.resolve("@expo-google-fonts/funnel-sans/800ExtraBold/FunnelSans_800ExtraBold.ttf"),
+    require.resolve("@expo-google-fonts/tinos/400Regular/Tinos_400Regular.ttf"),
+    require.resolve("@expo-google-fonts/tinos/400Regular_Italic/Tinos_400Regular_Italic.ttf"),
+  ],
+};
+const png = (bytes: Buffer) =>
+  "data:image/png;base64," + bytes.toString("base64");
+const logo = png(
+  await sharp(join(assets, "logo.svg"))
+    .resize(180)
+    .negate({ alpha: false })
+    .png()
+    .toBuffer(),
+);
+const header = png(
+  await sharp(join(assets, "header.webp")).resize(1080).png().toBuffer(),
+);
+const posts = getAllPosts();
+const covers = new Map<string, string>();
 
-const root = join(import.meta.dir, "..");
-const postsDir = join(root, "content/blog");
-const ogDir = join(root, "public/og");
-
-let fontRegular: ArrayBuffer;
-let fontBold: ArrayBuffer;
-
-async function loadFonts() {
-  fontRegular = await fetch(
-    "https://fonts.gstatic.com/s/ebgaramond/v32/SlGDmQSNjdsmc35JDF1K5E55YMjF_7DPuGi-6_RUAw.ttf",
-  ).then((r) => r.arrayBuffer());
-
-  fontBold = await fetch(
-    "https://fonts.gstatic.com/s/ebgaramond/v32/SlGDmQSNjdsmc35JDF1K5E55YMjF_7DPuGi-DPNUAw.ttf",
-  ).then((r) => r.arrayBuffer());
+function cover(post: Post) {
+  const Art = art[post.slug];
+  if (!Art) return;
+  const existing = covers.get(post.slug);
+  if (existing) return existing;
+  const { flecks } = binding(post.slug);
+  const svg = renderToStaticMarkup(
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 320 480"
+      width="640"
+      height="960"
+    >
+      <Art />
+      <defs>
+        <linearGradient id="spine">
+          <stop stopColor="#211d14" stopOpacity=".48" />
+          <stop offset=".02" stopColor="#fff8e5" stopOpacity=".36" />
+          <stop offset=".055" stopColor="#120d09" stopOpacity=".26" />
+          <stop offset=".085" stopColor="#fff" stopOpacity=".14" />
+          <stop offset=".13" stopColor="#fff" stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <rect width="320" height="480" fill="url(#spine)" />
+      <path d={flecks} fill="#fbe7bb" opacity=".54" />
+    </svg>,
+  )
+    .replaceAll(/font-family="Georgia[^"]+"/g, 'font-family="Tinos"')
+    .replaceAll("var(--font-funnel)", "Funnel Sans")
+    .replaceAll(
+      /textLength="[^"]+" lengthAdjust="spacingAndGlyphs"(?=><tspan)/g,
+      "",
+    );
+  const result = png(new Resvg(svg, { font: bookFonts }).render().asPng());
+  covers.set(post.slug, result);
+  return result;
 }
 
-function getFonts() {
-  return [
-    {
-      name: "EB Garamond",
-      data: fontRegular,
-      weight: 400 as const,
-      style: "normal" as const,
-    },
-    {
-      name: "EB Garamond Bold",
-      data: fontBold,
-      weight: 700 as const,
-      style: "normal" as const,
-    },
-  ];
-}
-
-interface OgOptions {
-  title?: string;
-  bigText: string;
-  bigTextSize?: string;
-  bottomOffset?: string;
-  outPath: string;
-}
-
-async function renderOg({
-  title,
-  bigText,
-  bigTextSize = "280px",
-  bottomOffset = "20px",
-  outPath,
-}: OgOptions) {
-  const children: Parameters<typeof satori>[0][] = [];
-
-  if (title) {
-    children.push({
-      type: "div",
-      props: {
-        style: {
-          fontFamily: "EB Garamond",
-          fontSize: "48px",
-          color: "#e8e8e8",
-          lineHeight: 1.3,
-          maxWidth: "900px",
-        },
-        children: title,
-      },
-    });
-  }
-
-  children.push({
-    type: "span",
-    props: {
-      style: {
-        fontFamily: "EB Garamond Bold",
-        fontSize: bigTextSize,
-        color: "#e8e8e8",
-        opacity: 0.5,
-        letterSpacing: "-0.05em",
-        lineHeight: "0.8",
-      },
-      children: bigText,
-    },
+function picture(src: string, w: number, h: number, radius = 0) {
+  return createElement("img", {
+    src,
+    width: w,
+    height: h,
+    alt: "",
+    style: { borderRadius: radius },
   });
-
+}
+function book(post: Post, w: number) {
+  const src = cover(post);
+  if (!src) return null;
+  return (
+    <div
+      key={post.slug}
+      style={{
+        display: "flex",
+        transform: "rotate(" + binding(post.slug).lean + ")",
+        borderRadius: 8,
+        boxShadow: "0 5px 0 #b4a893, 0 14px 26px #080808",
+      }}
+    >
+      {picture(src, w, w * 1.5, 8)}
+    </div>
+  );
+}
+function identity(size: number) {
+  return (
+    <div
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: size * 0.32,
+        fontSize: size,
+        fontWeight: 500,
+        letterSpacing: "-0.035em",
+      }}
+    >
+      {picture(logo, size * 1.23, size * 1.23)}plyght
+    </div>
+  );
+}
+async function render(path: string, body: ReactNode) {
   const svg = await satori(
-    {
-      type: "div",
-      props: {
-        style: {
-          width: "100%",
-          height: "100%",
+    <div
+      style={{
+        display: "flex",
+        width,
+        height,
+        padding: "60px",
+        background: "#171717",
+        color: "#ededed",
+        fontFamily: "Funnel Sans",
+        flexDirection: "column",
+        justifyContent: "space-between",
+      }}
+    >
+      {body}
+    </div>,
+    { width, height, fonts },
+  );
+  const bytes = new Resvg(svg).render().asPng();
+  await writeFile(join(assets, path), bytes);
+  console.log(path, bytes.length);
+}
+
+function section(label: string, visual: ReactNode) {
+  return (
+    <div
+      style={{
+        display: "flex",
+        width: "100%",
+        height: "100%",
+        flexDirection: "column",
+        justifyContent: "space-between",
+      }}
+    >
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          height: 366,
+        }}
+      >
+        {visual}
+      </div>
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+        }}
+      >
+        {identity(70)}
+        <span style={{ fontSize: 40, color: "#b5b5b5" }}>{label}</span>
+      </div>
+    </div>
+  );
+}
+
+await mkdir(join(assets, "og"), { recursive: true });
+const banner = picture(header, 1080, 360, 16);
+await render("og-image.png", section("Washington, D.C.", banner));
+await render("og/404.png", section("404", banner));
+const featured = posts.filter((p) => art[p.slug]).slice(0, 4);
+await render(
+  "og/writing.png",
+  section(
+    "Writing",
+    featured.length === 4 ? featured.map((p) => book(p, 238)) : banner,
+  ),
+);
+const photos = await Promise.all(
+  ["IMG_1383.jpeg", "DSCN2637.JPG", "IMG_2376.jpeg"].map(async (name) => {
+    const bytes = await sharp(join(assets, "photos", name))
+      .rotate()
+      .resize(348, 360)
+      .png()
+      .toBuffer();
+    return picture(png(bytes), 348, 360, 14);
+  }),
+);
+await render("og/photos.png", section("Photos", photos));
+
+for (const post of posts) {
+  const jacket = book(post, 320);
+  const date = post.date
+    ? new Date(post.date).toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+        timeZone: "UTC",
+      })
+    : "";
+  const size = Math.min(80, Math.floor(455 / Math.sqrt(post.title.length)));
+  await render(
+    "og/" + post.slug + ".png",
+    <div
+      style={{
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "space-between",
+        width: "100%",
+        height: "100%",
+      }}
+    >
+      <div
+        style={{
           display: "flex",
           flexDirection: "column",
-          justifyContent: title ? "space-between" : "flex-end",
-          backgroundColor: "#0c0c0c",
-          padding: title
-            ? `60px 72px ${bottomOffset} 72px`
-            : `0 0 ${bottomOffset} 72px`,
-          overflow: "hidden",
-        },
-        children,
-      },
-    },
-    { width: WIDTH, height: HEIGHT, fonts: getFonts() },
+          height: 480,
+          width: jacket ? 676 : 1050,
+          justifyContent: "space-between",
+        }}
+      >
+        {identity(44)}
+        <div
+          style={{
+            display: "flex",
+            fontSize: size,
+            fontWeight: 500,
+            letterSpacing: "-0.04em",
+            lineHeight: 1.08,
+          }}
+        >
+          {post.title}
+        </div>
+        <div style={{ display: "flex", color: "#b5b5b5", fontSize: 32 }}>
+          {date}
+        </div>
+      </div>
+      {jacket}
+    </div>,
   );
-
-  const resvg = new Resvg(svg, { fitTo: { mode: "width", value: WIDTH } });
-  const png = resvg.render().asPng();
-  writeFileSync(outPath, png);
-  console.log(`wrote ${outPath} (${png.byteLength} bytes)`);
 }
-
-const pages: OgOptions[] = [
-  { bigText: "plyght", outPath: join(root, "public/og-image.png") },
-  { bigText: "writing", outPath: join(ogDir, "writing.png") },
-  {
-    bigText: "404",
-    bigTextSize: "420px",
-    bottomOffset: "-60px",
-    outPath: join(ogDir, "404.png"),
-  },
-];
-
-async function main() {
-  await loadFonts();
-
-  if (!existsSync(ogDir)) mkdirSync(ogDir, { recursive: true });
-
-  for (const page of pages) {
-    if (!existsSync(page.outPath)) {
-      await renderOg(page);
-    } else {
-      console.log(`skip ${page.outPath} (already exists)`);
-    }
-  }
-
-  if (!existsSync(postsDir)) {
-    console.log("no blog posts found, skipping");
-    return;
-  }
-
-  const files = readdirSync(postsDir).filter((f) => f.endsWith(".md"));
-  let generated = 0;
-
-  for (const file of files) {
-    const slug = file.replace(/\.md$/, "");
-    const outPath = join(ogDir, `${slug}.png`);
-
-    if (existsSync(outPath)) {
-      console.log(`skip ${slug} (already exists)`);
-      continue;
-    }
-
-    const raw = readFileSync(join(postsDir, file), "utf-8");
-    const { data } = matter(raw);
-    const title = data.title || slug;
-
-    await renderOg({ title, bigText: "plyght", outPath });
-    generated++;
-  }
-
-  console.log(`done: ${generated} new, ${files.length - generated} skipped`);
-}
-
-main().catch((e) => {
-  console.error(e);
-  process.exit(1);
-});

@@ -20,6 +20,8 @@
         "remark-html": "^16.0.1",
       },
       "devDependencies": {
+        "@expo-google-fonts/funnel-sans": "0.4.2",
+        "@expo-google-fonts/tinos": "0.4.2",
         "@resvg/resvg-js": "^2.6.2",
         "@tailwindcss/postcss": "^4.3.2",
         "@types/node": "^20.19.43",
@@ -98,6 +100,10 @@
     "@eslint/object-schema": ["@eslint/object-schema@2.1.7", "", {}, "sha512-VtAOaymWVfZcmZbp6E2mympDIHvyjXs/12LqWYjVw6qjrfF+VK+fyG33kChz3nnK+SU5/NeHOqrTEHS8sXO3OA=="],
 
     "@eslint/plugin-kit": ["@eslint/plugin-kit@0.4.1", "", { "dependencies": { "@eslint/core": "^0.17.0", "levn": "^0.4.1" } }, "sha512-43/qtrDUokr7LJqoF2c3+RInu/t4zfrpYdoSDfYyhg52rwLV6TnOvdG4fXm7IkSB3wErkcmJS9iEhjVtOSEjjA=="],
+
+    "@expo-google-fonts/funnel-sans": ["@expo-google-fonts/funnel-sans@0.4.2", "", {}, "sha512-YVTJCBOxYM2ciGcP/GhXvY9yq75WQOnXCTaFV8aMCv4XFYbc2z0YyoAykI70xBb3rzUryXv8hhwGqIKI58pPCQ=="],
+
+    "@expo-google-fonts/tinos": ["@expo-google-fonts/tinos@0.4.2", "", {}, "sha512-MQkfvUO1Aw7UP3jRtWLcjda+udanoL8ecrbkjbc3ZdhSI1iW/Uil4uD8O0eOiIxU2v/FeAT2XjGNiz5oYUlucg=="],
 
     "@floating-ui/core": ["@floating-ui/core@1.7.5", "", { "dependencies": { "@floating-ui/utils": "^0.2.11" } }, "sha512-1Ih4WTWyw0+lKyFMcBHGbb5U5FtuHJuujoyyr5zTaWS5EYMeT6Jb2AuDeftsCsEuchO+mM2ij5+q9crhydzLhQ=="],
 
