@@ -6,10 +6,12 @@ import { WordmarkBlur } from "@/components/wordmark-blur";
 export function BlogWordmark() {
   const params = useParams<{ slug?: string }>();
 
+  if (params?.slug) return null;
+
   return (
     <div
       className="fixed inset-0 flex flex-col justify-between overflow-hidden pointer-events-none select-none px-[6vw] md:px-[8vw] pb-[2vh]"
-      style={{ zIndex: 0, display: params?.slug ? "none" : undefined }}
+      style={{ zIndex: 0 }}
     >
       <div />
       <div className="reveal reveal-d2 select-none leading-none mb-[1vh] md:mb-[-2vh]">

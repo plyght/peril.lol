@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { createPortal } from "react-dom";
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { requestImage } from "@/lib/image-loader";
+import { useCoverImage } from "@/lib/image-loader";
 import {
   analyzeImage,
   paletteFrom,
@@ -145,10 +145,7 @@ export function NowPlayingArt({
 }) {
   const businessCard = variant === "business-card";
   const containerRef = useRef<HTMLSpanElement>(null);
-  const [revealed, setRevealed] = useState(false);
-  const [revealing, setRevealing] = useState(false);
-  const [resolved, setResolved] = useState<string | null>(null);
-  const [loaded, setLoaded] = useState(false);
+  const cover = useCoverImage();
   const [open, setOpen] = useState(false);
   const [pinned, setPinned] = useState(false);
   const [origin, setOrigin] = useState<{ left: number; top: number } | null>(
@@ -158,30 +155,6 @@ export function NowPlayingArt({
   const colorStartedRef = useRef(false);
   const hoveringRef = useRef(false);
   const pinnedRef = useRef(false);
-
-  useEffect(() => {
-    const el = containerRef.current;
-    if (!el || !src) return;
-
-    let objectUrl: string | null = null;
-    const handle = requestImage({
-      el,
-      src,
-      onProgress: () => {},
-      onDone: (url) => {
-        objectUrl = url;
-        setResolved(url);
-      },
-      onError: () => {
-        setResolved(src);
-      },
-    });
-
-    return () => {
-      handle.cancel();
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-    };
-  }, [src]);
 
   /*
     The art is portalled to the body and placed off the track line's own rect,
@@ -352,7 +325,7 @@ export function NowPlayingArt({
     return <span ref={containerRef} className="np-art-probe" aria-hidden />;
   }
 
-  const showing = loaded && (open || pinned) && !hidden;
+  const showing = !!cover.image && (open || pinned) && !hidden;
 
   return createPortal(
     <span
@@ -366,7 +339,7 @@ export function NowPlayingArt({
             }
           : undefined
       }
-      className={`np-art${revealed ? " np-art-revealed" : ""}${showing ? " np-art-open" : ""}${pinned ? " np-art-pinned" : ""}${
+      className={`np-art${cover.revealed ? " np-art-revealed" : ""}${showing ? " np-art-open" : ""}${pinned ? " np-art-pinned" : ""}${
         src ? "" : " np-art-empty"
       }`}
       style={{
@@ -386,9 +359,11 @@ export function NowPlayingArt({
       {/* Nothing to pull a sleeve from — a plain tile in the page's own colours,
           and the scheme stays where it is. */}
       {!src && <span className="np-art-note serif">♪</span>}
-      {resolved && (
+      {src && !cover.failed && (
         <Image
-          src={resolved}
+          key={String(cover.fallback)}
+          {...cover.imageProps}
+          src={src}
           alt=""
           width={businessCard ? 1050 : 300}
           height={businessCard ? 600 : 300}
@@ -396,24 +371,23 @@ export function NowPlayingArt({
           decoding="async"
           unoptimized
           onLoad={(event) => {
-            setLoaded(true);
-            if (!businessCard)
+            cover.imageProps.onLoad(event);
+            if (!businessCard && !cover.fallback)
               analysisRef.current = analyzeImage(event.currentTarget);
           }}
-          onError={() => setLoaded(false)}
-          className={`np-art-img${loaded && (revealing || revealed) ? " np-art-img-loaded" : ""}`}
+          className={`np-art-img${cover.visible ? " np-art-img-loaded" : ""}`}
         />
       )}
-      {src && !revealed && (
+      {src && !cover.failed && !cover.revealed && (
         <AsciiReveal
-          src={resolved || ""}
-          ready={loaded}
+          src={cover.image}
+          ready={!!cover.image}
           active={showing}
           onColorStart={beginColor}
-          onRevealStart={() => setRevealing(true)}
+          onRevealStart={cover.onRevealStart}
           onComplete={() => {
             beginColor();
-            setRevealed(true);
+            cover.onComplete();
           }}
         />
       )}

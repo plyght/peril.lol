@@ -161,3 +161,34 @@ test("distinguishes a rate limit from an empty live response", async () => {
   await expect(fetchListenBrainzTrack()).rejects.toThrow("HTTP 429");
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });
+
+test("reports a live track before looking up its sleeve", async () => {
+  const events: string[] = [];
+  fetchMock = spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(payload(sampleTrack))
+    .mockImplementationOnce(async () => {
+      events.push("history");
+      return payload({
+        ...sampleTrack,
+        mbid_mapping: { caa_release_mbid: "release" },
+      });
+    });
+  const result = await fetchListenBrainzTrack(undefined, (track) =>
+    events.push(track.track),
+  );
+  expect(events).toEqual([sampleTrack.track_name, "history"]);
+  expect(result?.art).toContain("/release/release/front-250");
+});
+
+test("reports the latest saved track before a slow album search", async () => {
+  const events: string[] = [];
+  fetchMock = spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(payload())
+    .mockResolvedValueOnce(payload(sampleTrack))
+    .mockImplementationOnce(async () => {
+      events.push("search");
+      return new Response(null, { status: 503 });
+    });
+  await fetchListenBrainzTrack(undefined, (track) => events.push(track.track));
+  expect(events).toEqual([sampleTrack.track_name, "search"]);
+});

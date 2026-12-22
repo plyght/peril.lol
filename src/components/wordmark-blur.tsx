@@ -1,15 +1,16 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 export function WordmarkBlur() {
-  const hostRef = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(false);
   const [band, setBand] = useState(0);
   const [chrome, setChrome] = useState(0);
 
   useEffect(() => {
-    const wordmark = document.querySelector<HTMLElement>("[data-blog-wordmark]");
+    const wordmark = document.querySelector<HTMLElement>(
+      "[data-blog-wordmark]",
+    );
     if (!wordmark) return;
 
     // `bottom: 0` on a fixed box lands on the layout viewport, which iOS Safari
@@ -20,8 +21,13 @@ export function WordmarkBlur() {
       "position:absolute;top:0;left:0;width:0;height:100lvh;visibility:hidden;pointer-events:none";
     document.documentElement.appendChild(probe);
 
+    const desktop = window.matchMedia("(min-width: 768px)");
+    let intersection: IntersectionObserver | undefined;
+    let disposed = false;
     let queued = 0;
-    const ctx = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+    const ctx = document
+      .createElement("canvas")
+      .getContext("2d", { willReadFrequently: true });
 
     // ratios are relative to the font size, so they survive every resize step
     const FALLBACK = { top: 0.55, bottom: 0.21, baseline: 0.85 };
@@ -43,7 +49,8 @@ export function WordmarkBlur() {
       const px = size * scale;
       ctx.font = `${style.fontStyle} ${style.fontWeight} ${px}px ${style.fontFamily}`;
       const m = ctx.measureText(text);
-      if (!m.actualBoundingBoxAscent || !m.fontBoundingBoxAscent) return FALLBACK;
+      if (!m.actualBoundingBoxAscent || !m.fontBoundingBoxAscent)
+        return FALLBACK;
 
       const w = Math.ceil(m.width);
       const base = Math.ceil(m.actualBoundingBoxAscent) + 1;
@@ -72,7 +79,9 @@ export function WordmarkBlur() {
         top: (base - row) / px,
         bottom: m.actualBoundingBoxDescent / px,
         baseline:
-          ((size * scale - (m.fontBoundingBoxAscent + m.fontBoundingBoxDescent)) / 2 +
+          ((size * scale -
+            (m.fontBoundingBoxAscent + m.fontBoundingBoxDescent)) /
+            2 +
             m.fontBoundingBoxAscent) /
           px,
       };
@@ -84,40 +93,66 @@ export function WordmarkBlur() {
       const r = inkRatios(style);
       // the line box is a whole em tall and the glyphs sit centred inside it
       const baseline = rect.top + (rect.height - size) / 2 + r.baseline * size;
-      return { top: baseline - r.top * size, bottom: baseline + r.bottom * size };
+      return {
+        top: baseline - r.top * size,
+        bottom: baseline + r.bottom * size,
+      };
     };
 
     const measure = () => {
       queued = 0;
+      intersection?.disconnect();
+      // Route changes can detach the wordmark before passive cleanup runs.
+      if (!desktop.matches || !wordmark.isConnected) return;
       const viewportH = document.documentElement.clientHeight;
       const wm = wordmark.getBoundingClientRect();
+      if (!wm.height) return;
       const ink = inkBox(wm, getComputedStyle(wordmark));
+      if (!Number.isFinite(ink.top) || !Number.isFinite(ink.bottom)) return;
 
-      setChrome(Math.max(0, Math.round(probe.getBoundingClientRect().height - viewportH)));
+      setChrome(
+        Math.max(
+          0,
+          Math.round(probe.getBoundingClientRect().height - viewportH),
+        ),
+      );
       // the band only has to cover the wordmark — anything taller frosts bare
       // background, which is the whole of what it looked like on small screens.
       setBand(Math.max(0, Math.round(viewportH - ink.top)));
 
-      let over = false;
-      for (const el of document.querySelectorAll<HTMLElement>("[data-blog-link]")) {
-        // the link's own box carries vertical padding; the text inside is what
-        // has to be legible, so measure that.
-        const rect = (el.firstElementChild ?? el).getBoundingClientRect();
-        if (rect.bottom > ink.top && rect.top < ink.bottom) {
-          over = true;
-          break;
-        }
-      }
-      setActive(over);
+      // Observe the text crossing the dense band of ink. The browser tracks
+      // intersections during scroll without a layout read for each link.
+      const overlapping = new Set<Element>();
+      const observer = new IntersectionObserver(
+        (entries) => {
+          if (disposed || intersection !== observer) return;
+          for (const entry of entries) {
+            if (entry.isIntersecting) overlapping.add(entry.target);
+            else overlapping.delete(entry.target);
+          }
+          setActive(overlapping.size > 0);
+        },
+        {
+          rootMargin: `${Math.round(-ink.top)}px 0px ${Math.round(ink.bottom - viewportH)}px 0px`,
+        },
+      );
+      intersection = observer;
+      const links = document.querySelectorAll("[data-blog-link]");
+      if (!links.length) setActive(false);
+      for (const link of links)
+        observer.observe(link.firstElementChild ?? link);
     };
 
     const schedule = () => {
-      if (!queued) queued = requestAnimationFrame(measure);
+      if (!disposed && !queued) queued = requestAnimationFrame(measure);
     };
 
     measure();
-    document.fonts?.ready.then(schedule);
-    window.addEventListener("scroll", schedule, { passive: true });
+    document.fonts?.ready.then(() => {
+      cacheKey = "";
+      schedule();
+    });
+    desktop.addEventListener("change", schedule);
     window.addEventListener("resize", schedule);
     const ro = new ResizeObserver(schedule);
     ro.observe(wordmark);
@@ -126,7 +161,9 @@ export function WordmarkBlur() {
 
     return () => {
       if (queued) cancelAnimationFrame(queued);
-      window.removeEventListener("scroll", schedule);
+      disposed = true;
+      intersection?.disconnect();
+      desktop.removeEventListener("change", schedule);
       window.removeEventListener("resize", schedule);
       ro.disconnect();
       mo.disconnect();
@@ -136,7 +173,6 @@ export function WordmarkBlur() {
 
   return (
     <div
-      ref={hostRef}
       className={`blog-wordmark-blur${active ? " blog-wordmark-blur-active" : ""}`}
       style={
         {

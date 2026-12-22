@@ -1,15 +1,18 @@
 "use client";
 
 import Link from "next/link";
+import { preconnect } from "react-dom";
 import Script from "next/script";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import {
   useCallback,
   useEffect,
-  useLayoutEffect,
+  useSyncExternalStore,
   useRef,
+  useReducer,
   useState,
 } from "react";
+import { playback } from "@/lib/playback";
 import { NowPlayingArt } from "@/components/now-playing-art";
 import { SemicentricCard } from "@/components/semicentric-card";
 import { MobileAlbumCover } from "@/components/mobile-album-cover";
@@ -37,16 +40,25 @@ declare global {
   }
 }
 
-// last.fm hands back its own grey star for tracks with no cover — treat that as no art.
+const desktopQuery = "(min-width: 768px)";
+function subscribeDesktop(update: () => void) {
+  const media = window.matchMedia(desktopQuery);
+  media.addEventListener("change", update);
+  return () => media.removeEventListener("change", update);
+}
+
 export default function Home() {
-  const sceneRef = useRef<{
-    destroy: () => void;
-    paused?: boolean;
-    renderFrame?: () => void;
-  } | null>(null);
-  const sceneLoadingRef = useRef(false);
-  const [isDesktop, setIsDesktop] = useState(false);
-  const [copied, setCopied] = useState(false);
+  preconnect("https://api.listenbrainz.org", { crossOrigin: "anonymous" });
+  const [studioReady, setStudioReady] = useState(false);
+  const isDesktop = useSyncExternalStore(
+    subscribeDesktop,
+    () => window.matchMedia(desktopQuery).matches,
+    () => false,
+  );
+  const [contact, setContact] = useState<
+    "idle" | "copying" | "copied" | "manual"
+  >("idle");
+  const copied = contact === "copied";
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(
@@ -55,11 +67,13 @@ export default function Home() {
     },
     [],
   );
-  const [nowPlaying, setNowPlaying] = useState<ListenBrainzTrack | null>(null);
-  const [displayedTrack, setDisplayedTrack] =
-    useState<ListenBrainzTrack | null>(null);
-  const [isFading, setIsFading] = useState(false);
-  const [npFetched, setNpFetched] = useState(false);
+  const [player, dispatch] = useReducer(playback, {
+    phase: "loading",
+    track: null,
+  });
+  const displayedTrack = player.track;
+  const isFading = player.phase === "fading";
+  const npReady = displayedTrack !== null;
   const textRef = useRef<HTMLSpanElement>(null);
   const containerRef = useRef<HTMLSpanElement>(null);
   const [needsMarquee, setNeedsMarquee] = useState(false);
@@ -85,17 +99,27 @@ export default function Home() {
           try {
             const cached = sessionStorage.getItem(cacheKey);
             const cachedTs = sessionStorage.getItem(cacheTimeKey);
-            if (cached && cachedTs && Date.now() - Number(cachedTs) < 30000) {
+            const age = Date.now() - Number(cachedTs);
+            if (cached && cachedTs && age < 300000) {
               const cachedTrack: ListenBrainzTrack = JSON.parse(cached);
-              setNowPlaying(cachedTrack);
-              if (cachedTrack.art) return;
+              const fresh = age < 30000;
+              dispatch({
+                type: "received",
+                track: fresh ? cachedTrack : { ...cachedTrack, live: false },
+              });
+              if (fresh && cachedTrack.art) return;
             }
           } catch {}
         }
 
-        const track = await fetchListenBrainzTrack(signal);
+        const track = await fetchListenBrainzTrack(
+          typeof AbortSignal.any === "function"
+            ? AbortSignal.any([signal, AbortSignal.timeout(15000)])
+            : signal,
+          (track) => dispatch({ type: "metadata", track }),
+        );
         if (signal.aborted) return;
-        setNowPlaying(track);
+        dispatch({ type: "received", track });
         try {
           if (track) {
             sessionStorage.setItem(cacheKey, JSON.stringify(track));
@@ -106,21 +130,11 @@ export default function Home() {
           }
         } catch {}
       } catch {
-        if (!signal.aborted)
-          setNowPlaying((previous) => previous && { ...previous, live: false });
-      } finally {
-        if (!signal.aborted) setNpFetched(true);
+        if (!signal.aborted) dispatch({ type: "failed" });
       }
     },
     [],
   );
-
-  /*
-    Hold the whole element invisible until the state is not just fetched but
-    settled into displayedTrack, so it fades up already carrying its track
-    rather than in the empty state the fetch resolves through.
-  */
-  const npReady = npFetched && (!nowPlaying || displayedTrack !== null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -136,112 +150,39 @@ export default function Home() {
   }, [fetchNowPlaying]);
 
   useEffect(() => {
-    if (!nowPlaying) {
-      if (displayedTrack) {
-        setIsFading(true);
-        const t = setTimeout(() => {
-          setDisplayedTrack(null);
-          setIsFading(false);
-        }, 450);
-        return () => clearTimeout(t);
-      }
-      return;
-    }
-    if (!displayedTrack) {
-      setDisplayedTrack(nowPlaying);
-      return;
-    }
-    const same =
-      displayedTrack.track === nowPlaying.track &&
-      displayedTrack.artist === nowPlaying.artist;
-    if (same) {
-      if (
-        displayedTrack.live !== nowPlaying.live ||
-        displayedTrack.art !== nowPlaying.art
-      ) {
-        setDisplayedTrack(nowPlaying);
-      }
-      return;
-    }
-    setIsFading(true);
-    const t = setTimeout(() => {
-      setDisplayedTrack(nowPlaying);
-      setIsFading(false);
-    }, 450);
-    return () => clearTimeout(t);
-  }, [nowPlaying, displayedTrack]);
+    if (!isFading) return;
+    const timer = setTimeout(() => dispatch({ type: "fade-ended" }), 450);
+    return () => clearTimeout(timer);
+  }, [isFading]);
 
   useEffect(() => {
-    if (!isDesktop) return;
-    if (!displayedTrack || !textRef.current || !containerRef.current) {
-      setNeedsMarquee(false);
-      setOverflowMeasured(false);
-      return;
-    }
-    const check = () => {
-      if (textRef.current && containerRef.current) {
-        const raw = textRef.current.scrollWidth;
-        const single = needsMarquee ? raw / 2 : raw;
-        const next = single > containerRef.current.clientWidth + 10;
-        setNeedsMarquee((prev) => (prev === next ? prev : next));
-        setOverflowMeasured(true);
-      }
-    };
-    const raf = requestAnimationFrame(check);
-    const timer = setTimeout(check, 600);
-    return () => {
-      cancelAnimationFrame(raf);
-      clearTimeout(timer);
-    };
-  }, [displayedTrack, bioWidth, desktopTrackMaxPx, needsMarquee, isDesktop]);
-
-  useLayoutEffect(() => {
     const container = containerRef.current;
     const text = textRef.current;
-    if (isDesktop || !displayedTrack || !container || !text) return;
-
+    if (!displayedTrack || !container || !text) return;
+    // Observe just one copy, excluding the duplicate and gap used by the
+    // looping marquee. Font swaps and resizes no longer need timed rechecks.
     const measure = () => {
-      setMobileTrackOverflows(container.scrollWidth > container.clientWidth);
+      if (isDesktop) {
+        setNeedsMarquee(text.offsetWidth > container.clientWidth + 10);
+        setOverflowMeasured(true);
+      } else {
+        setMobileTrackOverflows(container.scrollWidth > container.clientWidth);
+      }
     };
-    measure();
     const observer = new ResizeObserver(measure);
     observer.observe(container);
     observer.observe(text);
     return () => observer.disconnect();
-  }, [displayedTrack, isDesktop]);
-
-  useEffect(() => {
-    if (
-      !isDesktop ||
-      !displayedTrack ||
-      !textRef.current ||
-      !containerRef.current
-    )
-      return;
-    const timer = setTimeout(() => {
-      if (textRef.current && containerRef.current) {
-        const raw = textRef.current.scrollWidth;
-        const single = needsMarquee ? raw / 2 : raw;
-        setNeedsMarquee(single > containerRef.current.clientWidth + 10);
-      }
-    }, 600);
-    return () => clearTimeout(timer);
-  }, [isDesktop, bioWidth, displayedTrack, desktopTrackMaxPx, needsMarquee]);
+  }, [displayedTrack, isDesktop, desktopTrackMaxPx]);
 
   useEffect(() => {
     const wordmark = wordmarkRef.current;
     if (!wordmark) return;
-    let active = true;
     const ro = new ResizeObserver(([entry]) => {
       setWordmarkWidth(entry.contentRect.width);
     });
-    void document.fonts.ready.then(() => {
-      if (active) ro.observe(wordmark);
-    });
-    return () => {
-      active = false;
-      ro.disconnect();
-    };
+    ro.observe(wordmark);
+    return () => ro.disconnect();
   }, []);
 
   useEffect(() => {
@@ -269,14 +210,6 @@ export default function Home() {
     );
   }, []);
 
-  useLayoutEffect(() => {
-    if (!isDesktop) {
-      setDesktopTrackMaxPx(null);
-      return;
-    }
-    measureDesktopTrackWidth();
-  }, [isDesktop, measureDesktopTrackWidth, bioWidth, nowPlaying, copied]);
-
   useEffect(() => {
     if (!isDesktop) return;
     const obs = [
@@ -292,63 +225,56 @@ export default function Home() {
       ro.disconnect();
       window.removeEventListener("resize", measureDesktopTrackWidth);
     };
-  }, [isDesktop, measureDesktopTrackWidth, nowPlaying]);
+  }, [isDesktop, measureDesktopTrackWidth, contact]);
 
   useEffect(() => {
-    const mq = window.matchMedia("(min-width: 768px)");
-    document.documentElement.classList.toggle("no-scroll", mq.matches);
-    setIsDesktop(mq.matches);
-    const handler = (e: MediaQueryListEvent) => {
-      document.documentElement.classList.toggle("no-scroll", e.matches);
-      setIsDesktop(e.matches);
-    };
-    mq.addEventListener("change", handler);
-    return () => {
-      document.documentElement.classList.remove("no-scroll");
-      mq.removeEventListener("change", handler);
-      sceneRef.current?.destroy();
-      sceneRef.current = null;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!isDesktop) {
-      sceneRef.current?.destroy();
-      sceneRef.current = null;
-    } else if (window.UnicornStudio && !sceneRef.current) {
-      initScene();
-    }
+    document.documentElement.classList.toggle("no-scroll", isDesktop);
+    return () => document.documentElement.classList.remove("no-scroll");
   }, [isDesktop]);
 
-  const initScene = () => {
-    if (!window.UnicornStudio) return;
-    if (sceneRef.current || sceneLoadingRef.current) return;
-    if (!window.matchMedia("(min-width: 768px)").matches) return;
-    const container = document.getElementById("unicorn-container");
-    if (!container) return;
-    sceneLoadingRef.current = true;
-    window.UnicornStudio.addScene({
-      elementId: "unicorn-container",
-      projectId: "IYyOoRrLn7Kydgb9Pmkw",
-      scale: 1,
-      dpi: 1.5,
-      fps: 60,
-      lazyLoad: true,
-      production: true,
-    })
-      .then((scene) => {
-        if (!container.isConnected) {
-          scene.destroy();
-          return;
-        }
-        sceneRef.current = scene;
-        window.dispatchEvent(new Event("scroll"));
-      })
-      .catch(() => {})
-      .finally(() => {
-        sceneLoadingRef.current = false;
-      });
-  };
+  useEffect(() => {
+    const studio = window.UnicornStudio;
+    if (!isDesktop || !studioReady || !studio) return;
+    let disposed = false;
+    let scene: Awaited<ReturnType<typeof studio.addScene>> | undefined;
+    let last = 0;
+    const intervals: number[] = [];
+    // Unicorn advances its clock by 60/fps on every rendered frame. Asking
+    // for 120 on a 60 Hz screen would play the animation at half speed.
+    const sample = (now: number) => {
+      if (last) intervals.push(now - last);
+      last = now;
+      if (intervals.length < 7) {
+        frame = requestAnimationFrame(sample);
+        return;
+      }
+      const median = intervals.sort((a, b) => a - b)[3];
+      const fps = Math.min(120, Math.max(60, Math.round(1000 / median)));
+      studio
+        .addScene({
+          elementId: "unicorn-container",
+          projectId: "IYyOoRrLn7Kydgb9Pmkw",
+          scale: 1,
+          dpi: 1.5,
+          fps,
+          lazyLoad: false,
+          production: true,
+        })
+        .then((result) => {
+          if (disposed) result.destroy();
+          else scene = result;
+        })
+        .catch(() => {
+          // The decorative scene is optional when its CDN is unavailable.
+        });
+    };
+    let frame = requestAnimationFrame(sample);
+    return () => {
+      disposed = true;
+      cancelAnimationFrame(frame);
+      scene?.destroy();
+    };
+  }, [isDesktop, studioReady]);
 
   return (
     <div className="min-h-[100dvh] md:h-[100dvh] flex flex-col justify-between px-[6vw] md:px-[8vw] pt-[8vh] md:pt-[14vh] pb-[2vh] overflow-x-clip md:overflow-hidden relative">
@@ -465,15 +391,20 @@ export default function Home() {
           <button
             type="button"
             onClick={async () => {
+              if (contact === "copying") return;
+              if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+              setContact("copying");
               try {
                 await navigator.clipboard.writeText("plyght@peril.lol");
               } catch {
+                setContact("manual");
                 return;
               }
-              if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
-              setCopied(true);
-              copyTimerRef.current = setTimeout(() => setCopied(false), 2000);
+              setContact("copied");
+              copyTimerRef.current = setTimeout(() => setContact("idle"), 2000);
             }}
+            aria-live="polite"
+            aria-busy={contact === "copying"}
             className={`${copied ? "" : "underline-link"} serif contact-copy`}
           >
             <span
@@ -495,9 +426,16 @@ export default function Home() {
               Copied
             </span>
           </button>
+          {contact === "manual" && (
+            <span role="status" className="serif select-all">
+              plyght@peril.lol
+            </span>
+          )}
           {isDesktop && (
             <a
               ref={nowPlayingDesktopRef}
+              aria-hidden={!npReady}
+              tabIndex={npReady ? undefined : -1}
               href={listenBrainzProfile}
               target="_blank"
               rel="noopener noreferrer"
@@ -525,9 +463,10 @@ export default function Home() {
                 >
                   <span
                     className={`now-playing-inner${needsMarquee ? " marquee" : ""}`}
-                    ref={textRef}
                   >
-                    {displayedTrack.track} · {displayedTrack.artist}
+                    <span className="inline-block" ref={textRef}>
+                      {displayedTrack.track} · {displayedTrack.artist}
+                    </span>
                     {needsMarquee && <>&nbsp;&nbsp;&nbsp;&nbsp;</>}
                     {needsMarquee && (
                       <>
@@ -628,7 +567,7 @@ export default function Home() {
         <Script
           src="https://cdn.jsdelivr.net/gh/hiunicornstudio/unicornstudio.js@v2.1.6/dist/unicornStudio.umd.js"
           strategy="afterInteractive"
-          onLoad={initScene}
+          onReady={() => setStudioReady(true)}
         />
       )}
     </div>

@@ -86,8 +86,26 @@ export function asciiDetail(pixels: Uint8ClampedArray, columns: number) {
   });
 }
 
+function asciiCells(pixels: Uint8ClampedArray, columns: number) {
+  return asciiDetail(pixels, columns).map(({ tone, edge }, index) => {
+    const seed = Math.imul(index + 1, 2654435761) >>> 0;
+    const prominence = Math.max(tone * 0.7, edge);
+    const density = Math.min(1, tone * 0.9 + edge * 0.15);
+    return {
+      threshold: ((seed % 1000) / 1000) * (1 - prominence * 0.45),
+      offset: seed >>> 8,
+      variants: density > 0.65 ? "0369#X" : density > 0.25 ? ":=+x" : ".:",
+      final: density < 0.12 ? "." : asciiGlyph(density),
+      opacity: 0.07 + prominence * 0.9,
+      scatter: asciiScatter(index),
+      current: "",
+      settled: false,
+    };
+  });
+}
+
 type AsciiRevealProps = {
-  src: string;
+  src: string | HTMLImageElement | null;
   ready: boolean;
   active?: boolean;
   overscan?: number;
@@ -130,21 +148,7 @@ export function AsciiReveal({
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    if (!src) {
-      let completed = false;
-      const finish = () => {
-        if (controls.current.ready && !completed) {
-          completed = true;
-          canvas.style.opacity = "0";
-          controls.current.onComplete();
-        }
-      };
-      resume.current = finish;
-      finish();
-      return () => {
-        resume.current = null;
-      };
-    }
+    if (!src) return;
 
     const context = canvas.getContext("2d");
     const sample = document.createElement("canvas");
@@ -153,14 +157,16 @@ export function AsciiReveal({
     const atlasContext = atlas.getContext("2d");
     const mask = document.createElement("canvas");
     const maskContext = mask.getContext("2d");
+    const glyphs = document.createElement("canvas");
+    const grid = glyphs.getContext("2d");
+    let alpha: ImageData;
     let atlasWidth = 0;
     let atlasHeight = 0;
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const revealDuration = REVEAL_DURATION + 50 + Math.random() * 150;
-    const image = new window.Image();
-    let pixels: Uint8ClampedArray | null = null;
-    let details: ReturnType<typeof asciiDetail> = [];
-    let lastDraw = -1;
+    const preview = typeof src === "string" ? new window.Image() : null;
+    const image = typeof src === "string" ? preview! : src;
+    let cells: ReturnType<typeof asciiCells> = [];
 
     let width = 0;
     let height = 0;
@@ -174,7 +180,7 @@ export function AsciiReveal({
     let completed = false;
     let revealStarted = false;
     let colorStarted = false;
-    let failed = !context || !sampler || !atlasContext || !maskContext;
+    let failed = !context || !sampler || !atlasContext || !maskContext || !grid;
     let columns = 60;
     canvas.style.opacity = "1";
     canvas.style.background = "var(--color-bg)";
@@ -188,88 +194,91 @@ export function AsciiReveal({
       controls.current.onComplete();
     };
 
+    // Cache the glyph shapes at integer atlas coordinates. Only cells
+    // changing character need rasterizing. Animate opacity in a tiny
+    // one-pixel-per-cell mask instead of thousands of canvas calls per frame.
+    const style = getComputedStyle(canvas);
     const draw = () => {
-      if (!context || !pixels) return;
-      context.clearRect(0, 0, width, height);
+      if (!context || !cells.length || !grid || !maskContext) return;
       const fade = fadeElapsed / FINISH_DURATION;
       const finish = asciiFinish(fade);
+      const color = style.color;
       if (finish.color > 0 && !colorStarted) {
         colorStarted = true;
         controls.current.onColorStart?.();
       }
       if (finish.background < 1 && !revealStarted) {
         revealStarted = true;
+        canvas.style.background = "transparent";
         controls.current.onRevealStart?.();
       }
-      canvas.style.background = "transparent";
-      const progress = Math.min(elapsed / revealDuration, 1);
+
+      const progress = elapsed / revealDuration;
+      const coverage = 0.025 + Math.pow(progress, 1.35) * 0.975;
       const phase = Math.floor(elapsed / 90);
-      for (let index = 0; index < details.length; index++) {
-        const { tone, edge } = details[index];
-        const seed = Math.imul(index + 1, 2654435761) >>> 0;
-        const scatter = (seed % 1000) / 1000;
-        const prominence = Math.max(tone * 0.7, edge);
-        const threshold = scatter * (1 - prominence * 0.45);
-        const coverage = 0.025 + Math.pow(progress, 1.35) * 0.975;
-        if (threshold > coverage) continue;
-        const age = Math.min(1, Math.max(0, (coverage - threshold) * 5));
-        const density = Math.min(1, tone * 0.9 + edge * 0.15);
-        const changing = progress < 0.85 && age < 0.85;
-        const variants =
-          density > 0.65 ? "0369#X" : density > 0.25 ? ":=+x" : ".:";
-        const glyph = changing
-          ? variants[((seed >>> 8) + phase) % variants.length]
-          : density < 0.12
-            ? "."
-            : asciiGlyph(density);
-        const x = ((index % columns) + 0.5) * (width / columns);
-        const y = (Math.floor(index / columns) + 0.5) * (height / rows);
-        const opacity = (0.07 + prominence * 0.9) * age * age * (3 - 2 * age);
-        context.globalAlpha =
-          (opacity + (0.95 - opacity) * finish.color) * finish.glyphs;
-        context.drawImage(
-          atlas,
-          ASCII_ATLAS_GLYPHS.indexOf(glyph) * atlasWidth,
-          0,
-          atlasWidth,
-          atlasHeight,
-          x - width / columns / 2,
-          y - height / rows / 2,
-          width / columns,
-          height / rows,
-        );
+      for (let i = 0; i < cells.length; i++) {
+        const cell = cells[i];
+        const age = Math.min(1, Math.max(0, (coverage - cell.threshold) * 5));
+        if (age > 0 && !cell.settled) {
+          cell.settled = progress >= 0.85 || age >= 0.85;
+          const glyph = cell.settled
+            ? cell.final
+            : cell.variants[(cell.offset + phase) % cell.variants.length];
+          if (glyph !== cell.current) {
+            const x = (i % columns) * atlasWidth;
+            const y = Math.floor(i / columns) * atlasHeight;
+            if (cell.current) grid.clearRect(x, y, atlasWidth, atlasHeight);
+            grid.drawImage(
+              atlas,
+              ASCII_ATLAS_GLYPHS.indexOf(glyph) * atlasWidth,
+              0,
+              atlasWidth,
+              atlasHeight,
+              x,
+              y,
+              atlasWidth,
+              atlasHeight,
+            );
+            cell.current = glyph;
+          }
+        }
+        const opacity = cell.opacity * age * age * (3 - 2 * age);
+        alpha.data[i * 4 + 3] =
+          255 * (opacity + (0.95 - opacity) * finish.color) * finish.glyphs;
       }
-      context.globalAlpha = 1;
-      context.globalCompositeOperation = "source-in";
-      context.fillStyle = getComputedStyle(canvas).color;
-      context.fillRect(0, 0, width, height);
-      context.globalCompositeOperation = "source-atop";
-      context.globalAlpha = finish.color;
+
+      // Tint the mask at grid resolution before scaling to the screen.
+      maskContext.putImageData(alpha, 0, 0);
+      maskContext.globalCompositeOperation = "source-in";
+      maskContext.fillStyle = color;
+      maskContext.fillRect(0, 0, columns, rows);
+      if (finish.color > 0) {
+        maskContext.globalCompositeOperation = "source-atop";
+        maskContext.globalAlpha = finish.color;
+        maskContext.drawImage(sample, 0, 0);
+        maskContext.globalAlpha = 1;
+      }
+      context.globalCompositeOperation = "copy";
+      context.drawImage(glyphs, 0, 0, width, height);
       context.imageSmoothingEnabled = false;
-      context.drawImage(sample, 0, 0, width, height);
-      maskContext!.clearRect(0, 0, columns, rows);
-      maskContext!.fillStyle =
-        getComputedStyle(document.documentElement)
-          .getPropertyValue("--color-bg")
-          .trim() || "#0f0f0f";
-      for (let index = 0; index < columns * rows; index++) {
-        maskContext!.globalAlpha = asciiCellBackground(
-          fade,
-          asciiScatter(index),
-        );
-        maskContext!.fillRect(
-          index % columns,
-          Math.floor(index / columns),
-          1,
-          1,
-        );
-      }
-      context.globalCompositeOperation = "destination-over";
-      context.globalAlpha = 1;
-      context.imageSmoothingEnabled = true;
+      context.globalCompositeOperation = "source-in";
       context.drawImage(mask, 0, 0, width, height);
+      context.imageSmoothingEnabled = true;
+      context.globalCompositeOperation = "destination-over";
+      if (fade > 0.16 && fade < 0.9) {
+        for (let i = 0; i < cells.length; i++) {
+          alpha.data[i * 4 + 3] =
+            255 * asciiCellBackground(fade, cells[i].scatter);
+        }
+        maskContext.putImageData(alpha, 0, 0);
+        maskContext.globalCompositeOperation = "source-in";
+        maskContext.fillStyle =
+          style.getPropertyValue("--color-bg").trim() || "#0f0f0f";
+        maskContext.fillRect(0, 0, columns, rows);
+        maskContext.globalCompositeOperation = "source-over";
+        context.drawImage(mask, 0, 0, width, height);
+      }
       context.globalCompositeOperation = "source-over";
-      context.globalAlpha = 1;
     };
 
     const tick = (now: number) => {
@@ -284,13 +293,17 @@ export function AsciiReveal({
         draw();
         return;
       }
-      if (!visible || !controls.current.active || document.hidden || !pixels) {
+      if (
+        !visible ||
+        !controls.current.active ||
+        document.hidden ||
+        !cells.length
+      ) {
         previous = null;
         return;
       }
       const delta = previous === null ? 0 : now - previous;
       previous = now;
-      const previousElapsed = elapsed;
       elapsed = Math.min(revealDuration, elapsed + delta);
       if (controls.current.ready && elapsed >= revealDuration * 0.8) {
         const finishDelta = Math.min(
@@ -299,14 +312,7 @@ export function AsciiReveal({
         );
         fadeElapsed = Math.min(FINISH_DURATION, fadeElapsed + finishDelta);
       }
-      if (
-        fadeElapsed > 0 ||
-        elapsed - lastDraw >= 32 ||
-        (previousElapsed < revealDuration && elapsed === revealDuration)
-      ) {
-        draw();
-        lastDraw = elapsed;
-      }
+      draw();
       if (fadeElapsed === FINISH_DURATION) {
         complete();
         return;
@@ -323,11 +329,19 @@ export function AsciiReveal({
       previous = null;
       frame = requestAnimationFrame(tick);
     };
-    resume.current = wake;
 
     const resize = () => {
-      if (disposed || failed) return;
+      if (
+        disposed ||
+        failed ||
+        !visible ||
+        !controls.current.active ||
+        !image.naturalWidth
+      )
+        return;
       const bounds = canvas.getBoundingClientRect();
+      if (cells.length && bounds.width === width && bounds.height === height)
+        return;
       width = bounds.width;
       height = bounds.height;
       if (!width || !height) return;
@@ -343,7 +357,7 @@ export function AsciiReveal({
         0,
         0,
       );
-      if (!image.naturalWidth || !image.naturalHeight) return;
+
       columns = Math.max(32, Math.min(100, Math.round(width / 6)));
       rows = Math.max(
         1,
@@ -351,6 +365,9 @@ export function AsciiReveal({
       );
       atlasWidth = Math.ceil((width / columns) * ratio);
       atlasHeight = Math.ceil((height / rows) * ratio);
+      glyphs.width = columns * atlasWidth;
+      glyphs.height = rows * atlasHeight;
+      alpha = new ImageData(columns, rows);
       atlas.width = atlasWidth * ASCII_ATLAS_GLYPHS.length;
       atlas.height = atlasHeight;
       atlasContext!.font = `${(height / rows) * 0.95 * ratio}px monospace`;
@@ -386,36 +403,39 @@ export function AsciiReveal({
           columns,
           rows,
         );
-        pixels = sampler!.getImageData(0, 0, columns, rows).data;
-        details = asciiDetail(pixels, columns);
-        draw();
+        const pixels = sampler!.getImageData(0, 0, columns, rows).data;
+        cells = asciiCells(pixels, columns);
       } catch {
         failed = true;
       }
       wake();
     };
 
-    const timeout = window.setTimeout(() => {
-      if (!pixels) {
+    const refresh = () => {
+      resize();
+      wake();
+    };
+    resume.current = refresh;
+    let timeout: number | undefined;
+    if (preview && typeof src === "string") {
+      const fail = () => {
         failed = true;
         wake();
-      }
-    }, 5000);
-    image.onload = () => {
-      window.clearTimeout(timeout);
-      resize();
-    };
-    image.onerror = () => {
-      window.clearTimeout(timeout);
-      failed = true;
-      wake();
-    };
+      };
+      timeout = window.setTimeout(fail, 5000);
+      preview.onload = () => {
+        window.clearTimeout(timeout);
+        refresh();
+      };
+      preview.onerror = fail;
+      preview.src = src;
+    }
     const intersection = new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting;
-      wake();
+      refresh();
     });
     const observer = new ResizeObserver(resize);
-    const themeObserver = new MutationObserver(draw);
+    const themeObserver = new MutationObserver(wake);
     themeObserver.observe(document.documentElement, {
       attributes: true,
       attributeFilter: ["style", "class", "data-theme"],
@@ -424,8 +444,7 @@ export function AsciiReveal({
     observer.observe(canvas);
     motion.addEventListener("change", wake);
     document.addEventListener("visibilitychange", wake);
-    image.src = src;
-    resize();
+
     wake();
 
     return () => {
@@ -438,8 +457,12 @@ export function AsciiReveal({
       themeObserver.disconnect();
       motion.removeEventListener("change", wake);
       document.removeEventListener("visibilitychange", wake);
-      image.onload = null;
-      image.onerror = null;
+      if (preview && typeof src === "string") {
+        preview.onload = null;
+        preview.onerror = null;
+      }
+      glyphs.width = 0;
+      glyphs.height = 0;
       atlas.width = 0;
       atlas.height = 0;
       sample.width = 0;

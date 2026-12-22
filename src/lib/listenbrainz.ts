@@ -47,7 +47,13 @@ async function getListens(
   const data: {
     payload?: { listens?: { track_metadata?: TrackMetadata }[] };
   } = await response.json();
-  return data.payload?.listens ?? [];
+  return {
+    listens: data.payload?.listens ?? [],
+    retryAfter:
+      response.headers.get("X-RateLimit-Remaining") === "0"
+        ? Number(response.headers.get("X-RateLimit-Reset-In")) || 1
+        : 0,
+  };
 }
 
 function toTrack(
@@ -143,25 +149,39 @@ async function withAlbumCover(
   return track;
 }
 
-export async function fetchListenBrainzTrack(signal?: AbortSignal) {
-  const start = performance.now();
-  const [current] = await getListens("playing-now", signal);
+export async function fetchListenBrainzTrack(
+  signal?: AbortSignal,
+  onMetadata?: (track: ListenBrainzTrack) => void,
+) {
+  const {
+    listens: [current],
+    retryAfter,
+  } = await getListens("playing-now", signal);
+  signal?.throwIfAborted();
   const metadata = current?.track_metadata;
   const live = toTrack(metadata, true);
   if (live && (live.art || !metadata?.release_name)) return live;
+  if (live) onMetadata?.(live);
 
-  const wait = 1000 - (performance.now() - start);
-  if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
-  signal?.throwIfAborted();
-
+  // ListenBrainz exposes its remaining quota to browsers. Wait only when
+  // the first request exhausted it, never on the common two-request path.
+  if (retryAfter > 0) {
+    await new Promise((resolve) => setTimeout(resolve, retryAfter * 1000));
+    signal?.throwIfAborted();
+  }
   if (!live) {
-    const [latest] = await getListens("listens?count=1", signal);
+    const {
+      listens: [latest],
+    } = await getListens("listens?count=1", signal);
+    signal?.throwIfAborted();
     const saved = latest?.track_metadata;
-    return withAlbumCover(toTrack(saved, false), saved?.release_name, signal);
+    const track = toTrack(saved, false);
+    if (track && !track.art && saved?.release_name) onMetadata?.(track);
+    return withAlbumCover(track, saved?.release_name, signal);
   }
 
   try {
-    const history = await getListens("listens?count=10", signal);
+    const { listens: history } = await getListens("listens?count=10", signal);
     for (const { track_metadata: previous } of history) {
       if (
         previous?.track_name === live.track &&

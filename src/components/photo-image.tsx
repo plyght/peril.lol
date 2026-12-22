@@ -1,10 +1,9 @@
 "use client";
 
-import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
-import { requestImage } from "@/lib/image-loader";
-
 import { AsciiReveal } from "./ascii-reveal";
+
+type Phase = "loading" | "ready" | "revealing" | "revealed" | "error";
 
 export function PhotoImage({
   src,
@@ -19,95 +18,89 @@ export function PhotoImage({
   height: number;
   placeholder: string;
 }) {
-  const containerRef = useRef<HTMLAnchorElement>(null);
-  const loadComplete = useRef<(() => void) | null>(null);
-  const [revealed, setRevealed] = useState(false);
-  const [revealing, setRevealing] = useState(false);
-  const [resolved, setResolved] = useState<string | null>(null);
-  const [loaded, setLoaded] = useState(false);
+  const imageRef = useRef<HTMLImageElement>(null);
+  const [phase, setPhase] = useState<Phase>("loading");
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
-
-    let objectUrl: string | null = null;
-    const handle = requestImage({
-      el,
-      src,
-      onProgress: () => {},
-      onDone: (url) =>
-        new Promise<void>((resolve) => {
-          loadComplete.current = resolve;
-          objectUrl = url;
-          setResolved(url);
-        }),
-      onError: () => {
-        setResolved(src);
-      },
-    });
-
-    return () => {
-      handle.cancel();
-      loadComplete.current?.();
-      loadComplete.current = null;
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    const image = imageRef.current;
+    if (!image) return;
+    let disposed = false;
+    const fail = () => {
+      if (!disposed) setPhase("error");
     };
-  }, [src]);
+    // The parser starts every original immediately. Only force a full bitmap
+    // decode near the viewport, especially on memory-constrained phones.
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry.isIntersecting || disposed) return;
+        observer.disconnect();
+        image.decode().then(() => {
+          if (!disposed) setPhase("ready");
+        }, fail);
+      },
+      { rootMargin: "400px 0px" },
+    );
+    image.addEventListener("error", fail);
+    if (image.complete && !image.naturalWidth) fail();
+    else observer.observe(image);
+    return () => {
+      disposed = true;
+      image.removeEventListener("error", fail);
+      observer.disconnect();
+    };
+  }, [src, attempt]);
 
+  const revealed = phase === "revealed";
+  const failed = phase === "error";
   return (
-    <a
-      ref={containerRef}
-      href={src}
-      target="_blank"
-      rel="noopener noreferrer"
-      className={`photo-container block${revealed ? " photo-container-revealed" : ""}`}
-      style={{
-        aspectRatio: `${width} / ${height}`,
-      }}
-    >
-      {resolved && (
-        <Image
-          src={resolved}
+    <div className="relative" style={{ aspectRatio: `${width} / ${height}` }}>
+      <a
+        href={src}
+        target="_blank"
+        rel="noopener noreferrer"
+        inert={failed}
+        aria-label={alt || "Open original photo"}
+        aria-busy={phase === "loading"}
+        className={`photo-container block h-full${revealed ? " photo-container-revealed" : ""}`}
+      >
+        {/* A native image lets us defer decode() independently of download. */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          key={attempt}
+          ref={imageRef}
+          src={src}
           alt={alt}
           width={width}
           height={height}
           loading="eager"
           decoding="async"
-          unoptimized
-          style={{
-            position: "absolute",
-            inset: 0,
-            height: "100%",
-            objectFit: "cover",
-          }}
-          onLoad={(event) => {
-            // Decode before the reveal so the photo is painted when the
-            // ASCII background fades, not a frame or two after.
-            event.currentTarget
-              .decode()
-              .catch(() => {})
-              .finally(() => {
-                setLoaded(true);
-                loadComplete.current?.();
-                loadComplete.current = null;
-              });
-          }}
-          onError={() => {
-            setLoaded(true);
-            loadComplete.current?.();
-            loadComplete.current = null;
-          }}
-          className={`photo-img${loaded && (revealing || revealed) ? " photo-loaded" : ""}`}
+          className={`photo-img${phase === "revealing" || revealed ? " photo-loaded" : ""}`}
         />
+        {!failed && !revealed && (
+          <AsciiReveal
+            src={placeholder || src}
+            ready={phase !== "loading"}
+            onRevealStart={() => setPhase("revealing")}
+            onComplete={() => setPhase("revealed")}
+          />
+        )}
+      </a>
+      {failed && (
+        <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 serif bg-[var(--color-surface)]">
+          <span role="status">Photo unavailable</span>
+          <button
+            type="button"
+            className="underline-link cursor-pointer"
+            onClick={() => {
+              setPhase("loading");
+              setAttempt((n) => n + 1);
+            }}
+          >
+            Try again
+          </button>
+        </div>
       )}
-      {!revealed && (
-        <AsciiReveal
-          src={placeholder || resolved || ""}
-          ready={loaded}
-          onRevealStart={() => setRevealing(true)}
-          onComplete={() => setRevealed(true)}
-        />
-      )}
-    </a>
+    </div>
   );
 }

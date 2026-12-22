@@ -171,10 +171,14 @@ a { color: inherit; text-decoration: none; }
 
 @keyframes reveal {
   from { opacity: 0; filter: blur(6px); }
-  to { opacity: 1; filter: blur(0px); }
+  to { opacity: 1; filter: none; }
 }
 
-.reveal { opacity: 0; animation: reveal 0.8s cubic-bezier(0.22, 1, 0.36, 1) both; }
+/* Release the filter layer after entry, especially on long articles. */
+.reveal { animation: reveal 0.8s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+@media (prefers-reduced-motion: reduce) {
+  .reveal, .cite-pulse { animation: none !important; }
+}
 .reveal-d1 { animation-delay: 0.1s; }
 .reveal-d2 { animation-delay: 0.2s; }
 .reveal-d3 { animation-delay: 0.35s; }
@@ -541,8 +545,6 @@ article th { font-weight: 600; background: var(--color-surface); }
 }
 
 .np-art-img-loaded {
-  filter: blur(0px);
-  transform: scale(1);
   opacity: 1;
 }
 
@@ -753,14 +755,13 @@ article th { font-weight: 600; background: var(--color-surface); }
   z-index: 1;
   display: block;
   width: 100%;
-  height: auto;
+  height: 100%;
+  object-fit: cover;
   opacity: 0;
   transition: opacity 0.2s ease;
 }
 
 .photo-img.photo-loaded {
-  filter: blur(0px);
-  transform: scale(1);
   opacity: 1;
 }
 
