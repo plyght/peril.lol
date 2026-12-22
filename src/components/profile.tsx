@@ -242,8 +242,8 @@ export function Profile() {
         className={`reveal reveal-d1 ${styles.bio} ${bio.interactive}`}
       >
         <p>
-          I’m finishing high school in D.C. and working as an engineering intern
-          at{" "}
+          I’m a high school senior from D.C., and I’m currently an engineering
+          intern at{" "}
           <a
             href="https://ghost.ai"
             target="_blank"
@@ -260,11 +260,11 @@ export function Profile() {
             className="underline-link"
           >
             Char
-          </a>{" "}
-          and founded <SemicentricCard />, a security company. Most of my side
-          projects start with something I’d like to do in one command, like
-          updating all the packages on my Mac. Outside of school and work, I
-          wrestle and take photos.
+          </a>
+          , and I’m the solo founder of <SemicentricCard />, a security and
+          robotics company. I build things to solve problems I have and work on
+          ideas I believe in. Outside of school and work, I wrestle, cook, read,
+          and take photos.
         </p>
       </div>
       <div className={styles.actions}>
