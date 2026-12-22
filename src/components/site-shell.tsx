@@ -3,10 +3,10 @@
 import { PhotosIcon, WorkIcon, WritingIcon } from "@/components/site-icons";
 import Widen from "@dokedu/icons/react/arrows-from-axis-vertical";
 import Narrow from "@dokedu/icons/react/arrows-to-axis-vertical";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Profile } from "./profile";
-import { Seascape } from "./seascape";
 import styles from "./site.module.css";
 
 const sections = [
@@ -73,7 +73,14 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
     <div className={index ? styles.layout : styles.reading} data-design="focus">
       {index && (
         <aside className={styles.sidebar}>
-          <Seascape />
+          <Image
+            className={styles.banner}
+            src="/header.webp"
+            width={1500}
+            height={500}
+            alt=""
+            preload
+          />
           <Profile />
         </aside>
       )}
