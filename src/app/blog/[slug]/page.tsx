@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { getAllPosts, getPost } from "@/lib/blog";
 import { notFound } from "next/navigation";
 import { CitationHandler } from "@/components/citation-handler";
+import { PostEntrance } from "@/components/post-entrance";
 import { DevPostEditor } from "@/components/dev-post-editor";
 import { getDevPostRevision } from "@/lib/dev-post-store";
 
@@ -80,10 +81,11 @@ export default async function BlogPost({
       </div>
 
       <article
-        className="reveal reveal-d3 serif text-[clamp(20px,18px+0.5vw,24px)] md:text-[clamp(16px,2.2vw,20px)] leading-[1.75] tracking-[-0.005em]"
+        className="post-content serif text-[clamp(20px,18px+0.5vw,24px)] md:text-[clamp(16px,2.2vw,20px)] leading-[1.75] tracking-[-0.005em]"
         style={{ color: "var(--color-text)" }}
         dangerouslySetInnerHTML={{ __html: post.content }}
       />
+      <PostEntrance />
       <CitationHandler />
       {process.env.NODE_ENV === "development" && (
         <DevPostEditor

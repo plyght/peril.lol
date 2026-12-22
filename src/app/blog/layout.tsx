@@ -8,7 +8,7 @@ export default function BlogLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <div className="relative min-h-[100dvh] flex flex-col px-[6vw] md:px-[8vw] pt-[8vh] md:pt-[14vh]">
+    <div className="relative min-h-[100svh] flex flex-col px-[6vw] md:px-[8vw] pt-[8vh] md:pt-[14vh]">
       <BlogWordmark />
       <BlogNav totalPages={getPageCount()} />
       {children}

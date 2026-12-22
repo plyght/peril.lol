@@ -12,7 +12,12 @@ import {
   useReducer,
   useState,
 } from "react";
-import { playback } from "@/lib/playback";
+import {
+  playback,
+  readTrack,
+  saveTrack,
+  withPreviousArt,
+} from "@/lib/playback";
 import { NowPlayingArt } from "@/components/now-playing-art";
 import { SemicentricCard } from "@/components/semicentric-card";
 import { MobileAlbumCover } from "@/components/mobile-album-cover";
@@ -90,64 +95,40 @@ export default function Home() {
     null,
   );
 
-  const fetchNowPlaying = useCallback(
-    async (signal: AbortSignal, skipCache = false) => {
-      const cacheKey = "listenbrainz_now_playing";
-      const cacheTimeKey = "listenbrainz_now_playing_ts";
-      try {
-        if (!skipCache) {
-          try {
-            const cached = sessionStorage.getItem(cacheKey);
-            const cachedTs = sessionStorage.getItem(cacheTimeKey);
-            const age = Date.now() - Number(cachedTs);
-            if (cached && cachedTs && age < 300000) {
-              const cachedTrack: ListenBrainzTrack = JSON.parse(cached);
-              const fresh = age < 30000;
-              dispatch({
-                type: "received",
-                track: fresh ? cachedTrack : { ...cachedTrack, live: false },
-              });
-              if (fresh && cachedTrack.art) return;
-            }
-          } catch {}
-        }
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    // Restore exactly what was visible, then revalidate without clearing it.
+    let previous = readTrack();
+    if (previous) dispatch({ type: "received", track: previous });
 
+    const receive = (track: ListenBrainzTrack | null) => {
+      if (signal.aborted) return;
+      previous = withPreviousArt(previous, track);
+      saveTrack(previous);
+      dispatch({ type: "received", track: previous });
+    };
+
+    async function refresh() {
+      try {
         const track = await fetchListenBrainzTrack(
           typeof AbortSignal.any === "function"
             ? AbortSignal.any([signal, AbortSignal.timeout(15000)])
             : signal,
-          (track) => dispatch({ type: "metadata", track }),
+          receive,
         );
-        if (signal.aborted) return;
-        dispatch({ type: "received", track });
-        try {
-          if (track) {
-            sessionStorage.setItem(cacheKey, JSON.stringify(track));
-            sessionStorage.setItem(cacheTimeKey, String(Date.now()));
-          } else {
-            sessionStorage.removeItem(cacheKey);
-            sessionStorage.removeItem(cacheTimeKey);
-          }
-        } catch {}
+        receive(track);
       } catch {
         if (!signal.aborted) dispatch({ type: "failed" });
       }
-    },
-    [],
-  );
-
-  useEffect(() => {
-    const controller = new AbortController();
-    fetchNowPlaying(controller.signal);
-    const interval = setInterval(
-      () => fetchNowPlaying(controller.signal, true),
-      30000,
-    );
+    }
+    void refresh();
+    const interval = setInterval(refresh, 30000);
     return () => {
       controller.abort();
       clearInterval(interval);
     };
-  }, [fetchNowPlaying]);
+  }, []);
 
   useEffect(() => {
     if (!isFading) return;
@@ -173,7 +154,7 @@ export default function Home() {
     observer.observe(container);
     observer.observe(text);
     return () => observer.disconnect();
-  }, [displayedTrack, isDesktop, desktopTrackMaxPx]);
+  }, [displayedTrack, isDesktop, desktopTrackMaxPx, wordmarkWidth]);
 
   useEffect(() => {
     const wordmark = wordmarkRef.current;
@@ -515,28 +496,27 @@ export default function Home() {
 
       {isDesktop && <div id="unicorn-container" className="unicorn-idle" />}
 
-      {!isDesktop && displayedTrack && (
+      {!isDesktop && displayedTrack && wordmarkWidth > 0 && (
         <a
           href={listenBrainzProfile}
           target="_blank"
           rel="noopener noreferrer"
-          className="now-playing serif mt-auto min-h-11 shrink-0 gap-3 pt-8 pb-3 text-[18px] leading-[1.4]"
+          className={`now-playing mobile-player serif mt-auto shrink-0 gap-3 pt-8 pb-3 text-[18px] leading-[1.4]${isFading ? " now-playing-fading" : ""}`}
           style={{
-            width: wordmarkWidth ? `${wordmarkWidth}px` : "100%",
+            width: `${wordmarkWidth}px`,
             maxWidth: "100%",
-            opacity: npReady && wordmarkWidth > 0 && !isFading ? 1 : 0,
-            visibility: wordmarkWidth > 0 ? undefined : "hidden",
-            filter: isFading ? "blur(6px)" : "none",
-            transitionProperty: "opacity, filter",
           }}
         >
           <MobileAlbumCover key={displayedTrack.art} src={displayedTrack.art} />
           <span className="block min-w-0 flex-initial">
-            {!displayedTrack.live && (
-              <span className="block text-[14px] leading-none mb-1">
-                last played
+            <span
+              className="mobile-player-label"
+              aria-hidden={displayedTrack.live}
+            >
+              <span className="overflow-hidden text-[14px] leading-none">
+                <span className="block pb-1">last played</span>
               </span>
-            )}
+            </span>
             <span
               className={`block overflow-hidden whitespace-nowrap${mobileTrackOverflows ? " now-playing-track-overflow" : ""}${!displayedTrack.live ? " now-playing-dim" : ""}`}
               ref={containerRef}

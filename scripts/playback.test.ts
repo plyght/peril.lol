@@ -44,8 +44,19 @@ test("a failed refresh keeps the last track without claiming it is live", () => 
 test("metadata updates do not blank a sleeve while resolving artwork", () => {
   const previous = { ...track, art: "cover.jpg" };
   const state = playback(current, { type: "received", track: previous });
-  expect(playback(state, { type: "metadata", track }).track).toEqual(previous);
+  expect(playback(state, { type: "received", track }).track).toEqual(previous);
   const next = { ...track, track: "two" };
-  const fading = playback(state, { type: "metadata", track: next });
+  const fading = playback(state, { type: "received", track: next });
   expect(playback(fading, { type: "fade-ended" }).track).toEqual(next);
+});
+
+test("identical refreshes retain the mounted player and its artwork", () => {
+  const saved = playback(current, {
+    type: "received",
+    track: { ...track, art: "sleeve" },
+  });
+  expect(playback(saved, { type: "received", track })).toBe(saved);
+  expect(
+    playback(saved, { type: "received", track: { ...track, art: "sleeve" } }),
+  ).toBe(saved);
 });

@@ -71,7 +71,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className="antialiased">
-      <body className={`${ebGaramond.variable} min-h-[100dvh]`}>
+      <body className={ebGaramond.variable}>
         {children}
       </body>
     </html>
