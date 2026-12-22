@@ -30,7 +30,7 @@ export function readTrack(): ListenBrainzTrack | null {
       typeof saved.live === "boolean" &&
       typeof saved.art === "string"
     )
-      return saved;
+      return { ...saved, live: false };
   } catch {
     // Storage is optional, including in private browsing.
   }

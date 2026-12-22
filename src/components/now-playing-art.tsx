@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { useCoverImage } from "@/lib/image-loader";
 import {
   analyzeImage,
+  neutralCover,
   paletteFrom,
   type CoverAnalysis,
   type Palette,
@@ -30,7 +31,7 @@ const THEME_VARS: [keyof Palette, string][] = [
 ];
 
 function isDark(): boolean {
-  return document.documentElement.dataset.theme !== "light";
+  return window.matchMedia("(prefers-color-scheme: dark)").matches;
 }
 
 function wearPalette(palette: Palette): void {
@@ -44,6 +45,93 @@ function shedPalette(): void {
   const root = document.documentElement;
   for (const [, prop] of THEME_VARS) root.style.removeProperty(prop);
   root.classList.remove("themed-by-cover");
+}
+
+export function useCoverPalette(
+  anchor: RefObject<HTMLAnchorElement | null>,
+  src: string | undefined,
+  track: string | undefined,
+) {
+  useEffect(() => {
+    const player = anchor.current;
+    if (src === undefined || !player) return;
+    const abort = new AbortController();
+    const { signal } = abort;
+    let pointer = false;
+    let focused = false;
+    let analysis: CoverAnalysis | null = null;
+    function sync() {
+      if (!pointer && !focused) {
+        shedPalette();
+        return;
+      }
+      const image =
+        player?.querySelector<HTMLImageElement>("[data-sleeve] img");
+      if (image?.naturalWidth) analysis ??= analyzeImage(image);
+      const record = player?.querySelector<HTMLCanvasElement>(
+        "[data-vinyl] canvas",
+      );
+      const colors =
+        analysis ?? (record && analyzeImage(record)) ?? neutralCover;
+      wearPalette(paletteFrom(colors, isDark()));
+    }
+    player.addEventListener(
+      "load",
+      () => {
+        if (pointer || focused) sync();
+      },
+      { capture: true, signal },
+    );
+    player.addEventListener(
+      "pointerenter",
+      (event) => {
+        pointer = event.pointerType !== "touch";
+        if (pointer) sync();
+      },
+      { signal },
+    );
+    const leave = () => {
+      if (pointer) {
+        pointer = false;
+        sync();
+      }
+    };
+    player.addEventListener("pointerleave", leave, { signal });
+    player.addEventListener("pointercancel", leave, { signal });
+    player.addEventListener(
+      "focus",
+      () => {
+        focused = player.matches(":focus-visible");
+        if (focused) sync();
+      },
+      { signal },
+    );
+    player.addEventListener(
+      "blur",
+      () => {
+        focused = false;
+        sync();
+      },
+      { signal },
+    );
+    player.addEventListener(
+      "keydown",
+      (event) => {
+        if (event.key === "Escape") {
+          focused = pointer = false;
+          sync();
+        }
+      },
+      { signal },
+    );
+    pointer = matchMedia("(hover: hover)").matches && player.matches(":hover");
+    focused = player.matches(":focus-visible");
+    if (pointer || focused) sync();
+    return () => {
+      abort.abort();
+      shedPalette();
+    };
+  }, [anchor, src, track]);
 }
 
 interface Point {
@@ -279,8 +367,11 @@ export function NowPlayingArt({
     window.addEventListener("resize", place);
     if (document.activeElement === el) focus();
     else if (el.matches(":hover")) enter();
+    const follow = () => {
+      if (hoveringRef.current || pinnedRef.current) place();
+    };
     if (placementRef)
-      window.addEventListener("scroll", place, { passive: true });
+      window.addEventListener("scroll", follow, { passive: true });
     return () => {
       el.removeEventListener("pointerenter", pointerEnter);
       el.removeEventListener("focus", focus);
@@ -288,7 +379,7 @@ export function NowPlayingArt({
       document.removeEventListener("pointermove", move);
       document.removeEventListener("pointerleave", hide);
       window.removeEventListener("resize", place);
-      if (placementRef) window.removeEventListener("scroll", place);
+      if (placementRef) window.removeEventListener("scroll", follow);
       clearGrace();
       if (!businessCard) shedPalette();
     };

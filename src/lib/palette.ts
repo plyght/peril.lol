@@ -34,7 +34,7 @@ const HUE_SPLIT = 45;
   them instead leaves them worth almost nothing. Below MONO the sleeve is read
   as black and white and the page goes neutral rather than guessing a hue.
 */
-const MONO = 0.1;
+const MONO = 0.025;
 const FULL = 0.45;
 
 function rgbToHsl(r: number, g: number, b: number): [number, number, number] {
@@ -63,7 +63,9 @@ function css(h: number, s: number, l: number, alpha = 1): string {
   const hh = ((h % 360) + 360) % 360;
   const ss = Math.round(Math.min(Math.max(s, 0), 1) * 100);
   const ll = Math.round(Math.min(Math.max(l, 0), 1) * 100);
-  return alpha === 1 ? `hsl(${hh.toFixed(1)} ${ss}% ${ll}%)` : `hsl(${hh.toFixed(1)} ${ss}% ${ll}% / ${alpha})`;
+  return alpha === 1
+    ? `hsl(${hh.toFixed(1)} ${ss}% ${ll}%)`
+    : `hsl(${hh.toFixed(1)} ${ss}% ${ll}% / ${alpha})`;
 }
 
 /*
@@ -117,16 +119,13 @@ export function analyzePixels(data: Uint8ClampedArray): CoverAnalysis | null {
     });
   }
 
-  const grey: Swatch = { h: 0, s: 0, l: 0.5, weight: 0 };
-  if (!swatches.length) {
-    return { primary: grey, secondary: null, energy: 0, mono: true };
-  }
+  if (!swatches.length) return neutralCover;
   swatches.sort((a, b) => b.weight - a.weight);
 
   const primary = swatches[0];
 
   if (energy < MONO) {
-    return { primary: grey, secondary: null, energy, mono: true };
+    return { ...neutralCover, energy };
   }
 
   /*
@@ -140,10 +139,11 @@ export function analyzePixels(data: Uint8ClampedArray): CoverAnalysis | null {
       .filter(
         (sw) =>
           hueDistance(sw.h, primary.h) >= HUE_SPLIT &&
-          sw.weight >= primary.weight * 0.05
+          sw.weight >= primary.weight * 0.05,
       )
-      .sort((a, b) => Math.sqrt(b.weight) * b.s - Math.sqrt(a.weight) * a.s)[0] ??
-    null;
+      .sort(
+        (a, b) => Math.sqrt(b.weight) * b.s - Math.sqrt(a.weight) * a.s,
+      )[0] ?? null;
 
   return { primary, secondary, energy, mono: false };
 }
@@ -158,20 +158,20 @@ export function paletteFrom(analysis: CoverAnalysis, dark: boolean): Palette {
   const { primary, secondary, energy, mono } = analysis;
 
   // A sleeve with little colour in it tints; one with none goes neutral outright.
-  const strength = mono ? 0 : Math.min(1, energy / FULL);
+  const strength = mono ? 0 : Math.min(1, Math.sqrt(energy / FULL));
   const lead = secondary ?? primary;
   const support = primary;
 
-  const bgS = 0.3 * strength;
+  const bgS = 0.52 * strength;
   const accentS = mono
     ? 0
     : Math.min(0.85, Math.max(0.42, lead.s)) * (0.55 + 0.45 * strength);
 
   if (dark) {
     return {
-      bg: css(primary.h, bgS * 0.9, 0.06),
-      surface: css(primary.h, bgS * 0.85, 0.095),
-      border: css(primary.h, bgS * 0.8, 0.15),
+      bg: css(primary.h, bgS * 0.9, mono ? 0.055 : 0.085),
+      surface: css(primary.h, bgS * 0.85, 0.13),
+      border: css(primary.h, bgS * 0.8, 0.185),
       text: css(primary.h, 0.09 * strength, 0.92),
       secondary: css(primary.h, 0.12 * strength, 0.58),
       dim: css(primary.h, 0.12 * strength, 0.36),
@@ -181,27 +181,36 @@ export function paletteFrom(analysis: CoverAnalysis, dark: boolean): Palette {
   }
 
   return {
-    bg: css(primary.h, bgS * 0.55, 0.955),
-    surface: css(primary.h, bgS * 0.5, 0.915),
+    bg: css(primary.h, bgS, 0.946),
+    surface: css(primary.h, bgS * 0.85, 0.9),
     border: css(primary.h, bgS * 0.45, 0.85),
     text: css(primary.h, 0.12 * strength, 0.11),
-    secondary: css(primary.h, 0.14 * strength, 0.42),
+    secondary: css(primary.h, 0.14 * strength, 0.39),
     dim: css(primary.h, 0.14 * strength, 0.66),
-    accent: css(lead.h, Math.min(0.8, accentS + 0.05), 0.42),
+    accent: css(lead.h, mono ? 0 : Math.min(0.8, accentS + 0.05), 0.3),
     accentWash: css(support.h, accentS, 0.45, 0.14),
   };
 }
 
+export const neutralCover: CoverAnalysis = {
+  primary: { h: 0, s: 0, l: 0.5, weight: 0 },
+  secondary: null,
+  energy: 0,
+  mono: true,
+};
+
 const SAMPLE = 64;
 
-export function analyzeImage(img: HTMLImageElement): CoverAnalysis | null {
+export function analyzeImage(
+  img: HTMLImageElement | HTMLCanvasElement,
+): CoverAnalysis | null {
   const canvas = document.createElement("canvas");
   canvas.width = SAMPLE;
   canvas.height = SAMPLE;
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
   if (!ctx) return null;
-  ctx.drawImage(img, 0, 0, SAMPLE, SAMPLE);
   try {
+    ctx.drawImage(img, 0, 0, SAMPLE, SAMPLE);
     return analyzePixels(ctx.getImageData(0, 0, SAMPLE, SAMPLE).data);
   } catch {
     return null;

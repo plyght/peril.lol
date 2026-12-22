@@ -15,6 +15,16 @@ export function displayDimensions(metadata: {
   return width && height ? { w: width, h: height } : null;
 }
 
+export async function blurredPreview(source: string | Buffer) {
+  const bytes = await sharp(source)
+    .rotate()
+    .resize(48, 48, { fit: "inside", withoutEnlargement: true })
+    .blur(1.35)
+    .webp({ quality: 65 })
+    .toBuffer();
+  return "data:image/webp;base64," + bytes.toString("base64");
+}
+
 async function main() {
   if (!fs.existsSync(photosDir)) {
     console.log("{}");
@@ -26,15 +36,18 @@ async function main() {
     return imageExts.has(ext) && !f.startsWith(".");
   });
 
-  const result: Record<string, { w: number; h: number }> = {};
+  const result: Record<string, { w: number; h: number; preview?: string }> = {};
 
   for (const f of files) {
     try {
       const meta = await sharp(path.join(photosDir, f)).metadata();
       const dimensions = displayDimensions(meta);
-      if (dimensions) result[f] = dimensions;
+      if (dimensions) {
+        result[f] = dimensions;
+        result[f].preview = await blurredPreview(path.join(photosDir, f));
+      }
     } catch {
-      result[f] = { w: 4, h: 3 };
+      result[f] ??= { w: 4, h: 3 };
     }
   }
 

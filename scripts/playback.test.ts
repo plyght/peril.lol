@@ -60,3 +60,17 @@ test("identical refreshes retain the mounted player and its artwork", () => {
     playback(saved, { type: "received", track: { ...track, art: "sleeve" } }),
   ).toBe(saved);
 });
+
+test("stopping and restarting the same track keeps its sleeve without fading", () => {
+  const song = { ...track, art: "sleeve.jpg" };
+  const playing = playback(current, { type: "received", track: song });
+  const stopped = playback(playing, {
+    type: "received",
+    track: { ...track, live: false },
+  });
+  expect(stopped).toEqual({
+    phase: "showing",
+    track: { ...song, live: false },
+  });
+  expect(playback(stopped, { type: "received", track })).toEqual(playing);
+});

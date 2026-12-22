@@ -1,28 +1,34 @@
 import { BlogEntry } from "@/components/blog-entry";
+import { BlogNav } from "@/components/blog-nav";
 import type { Post } from "@/lib/blog";
+import { Editions } from "./editions";
+import styles from "./blog.module.css";
 
-export function BlogPosts({ posts }: { posts: Post[] }) {
+export function BlogPosts({
+  posts,
+  page,
+  totalPages = 1,
+}: {
+  posts: Post[];
+  page?: number;
+  totalPages?: number;
+}) {
   return (
-    <div className="relative z-10 max-w-[700px] mt-[6vh]">
+    <div className={styles.writing}>
+      <h1 className="sr-only">Writing</h1>
       {posts.length === 0 ? (
-        <p
-          className="reveal reveal-d2 serif text-[clamp(16px,2.2vw,20px)] leading-[1.5]"
-          style={{ color: "var(--color-secondary)" }}
-        >
-          nothing here yet.
-        </p>
+        <p className={styles.excerpt}>nothing here yet.</p>
+      ) : page === undefined ? (
+        <Editions posts={posts} />
       ) : (
-        <div>
-          {posts.map((post, i) => (
-            <BlogEntry
-              key={post.slug}
-              slug={post.slug}
-              title={post.title}
-              excerpt={post.excerpt}
-              index={i}
-            />
-          ))}
-        </div>
+        <>
+          <ul className={styles.list}>
+            {posts.map((post) => (
+              <BlogEntry key={post.slug} post={post} />
+            ))}
+          </ul>
+          <BlogNav page={page} totalPages={totalPages} />
+        </>
       )}
     </div>
   );

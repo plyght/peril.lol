@@ -1,6 +1,19 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
+
+function subscribeReveal() {
+  return () => {};
+}
+
+export function useAsciiReveal() {
+  return useSyncExternalStore(
+    subscribeReveal,
+    () =>
+      !!document.querySelector('meta[name="peril-reveal"][content="ascii"]'),
+    () => false,
+  );
+}
 
 const REVEAL_DURATION = 850;
 
@@ -124,6 +137,7 @@ export function AsciiReveal({
   onColorStart,
 }: AsciiRevealProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const backgroundRef = useRef<HTMLCanvasElement>(null);
   const controls = useRef({
     ready,
     active,
@@ -146,11 +160,14 @@ export function AsciiReveal({
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    const background = backgroundRef.current;
+    if (!canvas || !background) return;
 
     if (!src) return;
 
     const context = canvas.getContext("2d");
+    const backing = background.getContext("2d");
+    let tinted = false;
     const sample = document.createElement("canvas");
     const sampler = sample.getContext("2d", { willReadFrequently: true });
     const atlas = document.createElement("canvas");
@@ -180,10 +197,17 @@ export function AsciiReveal({
     let completed = false;
     let revealStarted = false;
     let colorStarted = false;
-    let failed = !context || !sampler || !atlasContext || !maskContext || !grid;
+    let failed =
+      !backing ||
+      !context ||
+      !sampler ||
+      !atlasContext ||
+      !maskContext ||
+      !grid;
     let columns = 60;
     canvas.style.opacity = "1";
-    canvas.style.background = "var(--color-bg)";
+    background.style.background = "var(--color-bg)";
+    background.style.opacity = "1";
 
     const complete = () => {
       if (disposed || completed) return;
@@ -191,6 +215,7 @@ export function AsciiReveal({
       cancelAnimationFrame(frame);
       frame = 0;
       canvas.style.opacity = "0";
+      background.style.opacity = "0";
       controls.current.onComplete();
     };
 
@@ -199,86 +224,90 @@ export function AsciiReveal({
     // one-pixel-per-cell mask instead of thousands of canvas calls per frame.
     const style = getComputedStyle(canvas);
     const draw = () => {
-      if (!context || !cells.length || !grid || !maskContext) return;
+      if (!context || !cells.length || !grid || !maskContext || !backing)
+        return;
       const fade = fadeElapsed / FINISH_DURATION;
       const finish = asciiFinish(fade);
-      const color = style.color;
       if (finish.color > 0 && !colorStarted) {
         colorStarted = true;
         controls.current.onColorStart?.();
       }
       if (finish.background < 1 && !revealStarted) {
         revealStarted = true;
-        canvas.style.background = "transparent";
+        background.style.background = "transparent";
         controls.current.onRevealStart?.();
       }
 
-      const progress = elapsed / revealDuration;
-      const coverage = 0.025 + Math.pow(progress, 1.35) * 0.975;
-      const phase = Math.floor(elapsed / 90);
-      for (let i = 0; i < cells.length; i++) {
-        const cell = cells[i];
-        const age = Math.min(1, Math.max(0, (coverage - cell.threshold) * 5));
-        if (age > 0 && !cell.settled) {
-          cell.settled = progress >= 0.85 || age >= 0.85;
-          const glyph = cell.settled
-            ? cell.final
-            : cell.variants[(cell.offset + phase) % cell.variants.length];
-          if (glyph !== cell.current) {
-            const x = (i % columns) * atlasWidth;
-            const y = Math.floor(i / columns) * atlasHeight;
-            if (cell.current) grid.clearRect(x, y, atlasWidth, atlasHeight);
-            grid.drawImage(
-              atlas,
-              ASCII_ATLAS_GLYPHS.indexOf(glyph) * atlasWidth,
-              0,
-              atlasWidth,
-              atlasHeight,
-              x,
-              y,
-              atlasWidth,
-              atlasHeight,
-            );
-            cell.current = glyph;
+      if (!tinted) {
+        const color = style.color;
+        const progress = elapsed / revealDuration;
+        const coverage = 0.025 + Math.pow(progress, 1.35) * 0.975;
+        const phase = Math.floor(elapsed / 90);
+        for (let i = 0; i < cells.length; i++) {
+          const cell = cells[i];
+          const age = Math.min(1, Math.max(0, (coverage - cell.threshold) * 5));
+          if (age > 0 && !cell.settled) {
+            cell.settled = progress >= 0.85 || age >= 0.85;
+            const glyph = cell.settled
+              ? cell.final
+              : cell.variants[(cell.offset + phase) % cell.variants.length];
+            if (glyph !== cell.current) {
+              const x = (i % columns) * atlasWidth;
+              const y = Math.floor(i / columns) * atlasHeight;
+              if (cell.current) grid.clearRect(x, y, atlasWidth, atlasHeight);
+              grid.drawImage(
+                atlas,
+                ASCII_ATLAS_GLYPHS.indexOf(glyph) * atlasWidth,
+                0,
+                atlasWidth,
+                atlasHeight,
+                x,
+                y,
+                atlasWidth,
+                atlasHeight,
+              );
+              cell.current = glyph;
+            }
           }
+          const opacity = cell.opacity * age * age * (3 - 2 * age);
+          alpha.data[i * 4 + 3] =
+            255 * (opacity + (0.95 - opacity) * finish.color);
         }
-        const opacity = cell.opacity * age * age * (3 - 2 * age);
-        alpha.data[i * 4 + 3] =
-          255 * (opacity + (0.95 - opacity) * finish.color) * finish.glyphs;
-      }
 
-      // Tint the mask at grid resolution before scaling to the screen.
-      maskContext.putImageData(alpha, 0, 0);
-      maskContext.globalCompositeOperation = "source-in";
-      maskContext.fillStyle = color;
-      maskContext.fillRect(0, 0, columns, rows);
-      if (finish.color > 0) {
-        maskContext.globalCompositeOperation = "source-atop";
-        maskContext.globalAlpha = finish.color;
-        maskContext.drawImage(sample, 0, 0);
-        maskContext.globalAlpha = 1;
+        // Tint the mask at grid resolution before scaling to the screen.
+        maskContext.putImageData(alpha, 0, 0);
+        maskContext.globalCompositeOperation = "source-in";
+        maskContext.fillStyle = color;
+        maskContext.fillRect(0, 0, columns, rows);
+        if (finish.color > 0) {
+          maskContext.globalCompositeOperation = "source-atop";
+          maskContext.globalAlpha = finish.color;
+          maskContext.drawImage(sample, 0, 0);
+          maskContext.globalAlpha = 1;
+        }
+        context.globalCompositeOperation = "copy";
+        context.drawImage(glyphs, 0, 0, width, height);
+        context.imageSmoothingEnabled = false;
+        context.globalCompositeOperation = "source-in";
+        context.drawImage(mask, 0, 0, width, height);
+        context.imageSmoothingEnabled = true;
+        context.globalCompositeOperation = "source-over";
+        tinted = finish.color === 1;
       }
-      context.globalCompositeOperation = "copy";
-      context.drawImage(glyphs, 0, 0, width, height);
-      context.imageSmoothingEnabled = false;
-      context.globalCompositeOperation = "source-in";
-      context.drawImage(mask, 0, 0, width, height);
-      context.imageSmoothingEnabled = true;
-      context.globalCompositeOperation = "destination-over";
-      if (fade > 0.16 && fade < 0.9) {
+      if (finish.glyphs < 1) canvas.style.opacity = String(finish.glyphs);
+      if (!finish.background) {
+        background.style.opacity = "0";
+      } else if (revealStarted) {
         for (let i = 0; i < cells.length; i++) {
           alpha.data[i * 4 + 3] =
             255 * asciiCellBackground(fade, cells[i].scatter);
         }
-        maskContext.putImageData(alpha, 0, 0);
-        maskContext.globalCompositeOperation = "source-in";
-        maskContext.fillStyle =
+        backing.putImageData(alpha, 0, 0);
+        backing.globalCompositeOperation = "source-in";
+        backing.fillStyle =
           style.getPropertyValue("--color-bg").trim() || "#0f0f0f";
-        maskContext.fillRect(0, 0, columns, rows);
-        maskContext.globalCompositeOperation = "source-over";
-        context.drawImage(mask, 0, 0, width, height);
+        backing.fillRect(0, 0, columns, rows);
       }
-      context.globalCompositeOperation = "source-over";
     };
 
     const tick = (now: number) => {
@@ -312,11 +341,11 @@ export function AsciiReveal({
         );
         fadeElapsed = Math.min(FINISH_DURATION, fadeElapsed + finishDelta);
       }
-      draw();
       if (fadeElapsed === FINISH_DURATION) {
         complete();
         return;
       }
+      draw();
       if (elapsed < revealDuration || controls.current.ready) {
         frame = requestAnimationFrame(tick);
       } else {
@@ -345,7 +374,12 @@ export function AsciiReveal({
       width = bounds.width;
       height = bounds.height;
       if (!width || !height) return;
-      const ratio = Math.min(window.devicePixelRatio || 1, 2);
+      tinted = false;
+      const ratio = Math.min(
+        window.devicePixelRatio || 1,
+        2,
+        Math.sqrt(500000 / (width * height)),
+      );
       canvas.width = Math.ceil(width * ratio);
       canvas.height = Math.ceil(height * ratio);
       // Scale to the rounded backing store so every edge pixel is painted.
@@ -385,6 +419,8 @@ export function AsciiReveal({
       sample.height = rows;
       mask.width = columns;
       mask.height = rows;
+      background.width = columns;
+      background.height = rows;
       const scale = Math.max(
         width / image.naturalWidth,
         height / image.naturalHeight,
@@ -472,20 +508,27 @@ export function AsciiReveal({
     };
   }, [src]);
 
+  const layer: React.CSSProperties = {
+    position: "absolute",
+    zIndex: 2,
+    inset: -overscan,
+    width: overscan ? `calc(100% + ${overscan * 2}px)` : "100%",
+    height: overscan ? `calc(100% + ${overscan * 2}px)` : "100%",
+    pointerEvents: "none",
+  };
+
   return (
-    <canvas
-      ref={canvasRef}
-      aria-hidden="true"
-      style={{
-        position: "absolute",
-        zIndex: 2,
-        inset: -overscan,
-        width: overscan ? `calc(100% + ${overscan * 2}px)` : "100%",
-        height: overscan ? `calc(100% + ${overscan * 2}px)` : "100%",
-        pointerEvents: "none",
-        background: "var(--color-bg)",
-        color: "var(--color-text)",
-      }}
-    />
+    <>
+      <canvas
+        ref={backgroundRef}
+        aria-hidden="true"
+        style={{ ...layer, background: "var(--color-bg)" }}
+      />
+      <canvas
+        ref={canvasRef}
+        aria-hidden="true"
+        style={{ ...layer, color: "var(--color-text)" }}
+      />
+    </>
   );
 }

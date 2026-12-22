@@ -1,0 +1,189 @@
+.gallery {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10.5px;
+  container-type: inline-size;
+}
+
+.tile {
+  --row-height: 100%;
+  min-width: 100%;
+}
+
+@container (min-width: 550px) {
+  .tile {
+    --row-height: 38.75%;
+    min-width: 0;
+  }
+}
+
+.thumbnail {
+  border-radius: 7px;
+  cursor: zoom-in;
+}
+
+.thumbnail:focus-visible,
+.toolbar :is(button, a):focus-visible {
+  outline: 2px solid var(--color-text);
+  outline-offset: 2px;
+}
+
+@media (scripting: none) {
+  .miniature {
+    display: none;
+  }
+  .thumbnail img {
+    opacity: 1;
+  }
+}
+
+:global(html):has(.viewer[open]) {
+  overflow: hidden;
+}
+
+.viewer {
+  --inset: 21px;
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  border: 0;
+  background: color-mix(in srgb, var(--color-bg) 97%, transparent);
+  color: var(--color-text);
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  overflow: hidden;
+  overscroll-behavior: contain;
+  padding: max(var(--inset), env(safe-area-inset-top))
+    max(var(--inset), env(safe-area-inset-right))
+    max(var(--inset), env(safe-area-inset-bottom))
+    max(var(--inset), env(safe-area-inset-left));
+}
+
+.viewer[open] {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 14px;
+}
+
+.viewer::backdrop {
+  background: transparent;
+}
+
+.stage {
+  container-type: size;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  touch-action: pan-y pinch-zoom;
+  cursor: zoom-out;
+}
+
+.miniature {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: var(--color-surface) center / 100% 100% no-repeat;
+}
+
+[aria-busy="false"] > .miniature {
+  visibility: hidden;
+}
+
+.fullFrame {
+  position: relative;
+}
+
+.original {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  cursor: default;
+  user-select: none;
+}
+
+.original[aria-busy="true"] {
+  opacity: 0;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-self: center;
+  padding: 3.5px;
+  gap: 3.5px;
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: 10.5px;
+  box-shadow:
+    0 2px 4px rgb(0 0 0 / 4%),
+    0 12px 32px rgb(0 0 0 / 8%);
+}
+
+.toolbar :is(button, a) {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  color: var(--color-secondary);
+  cursor: pointer;
+  transition:
+    background-color 150ms,
+    color 150ms;
+}
+
+.count {
+  min-width: 7ch;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+@media (hover: hover) {
+  .toolbar :is(button, a):hover {
+    color: var(--color-text);
+    background: var(--color-surface);
+  }
+}
+
+@media (width < 768px), (pointer: coarse) {
+  .viewer {
+    --inset: 14px;
+  }
+
+  .toolbar :is(button, a) {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .thumbnail,
+  .fullFrame {
+    --photo-fade: 420ms;
+  }
+
+  .viewer[open] {
+    animation: fade 160ms ease-out;
+  }
+
+  [aria-busy="false"] > .miniature {
+    transition: visibility 0s var(--photo-fade);
+  }
+
+  .thumbnail :global(.photo-loaded),
+  .original[aria-busy="false"] {
+    animation: fade var(--photo-fade) cubic-bezier(0.25, 0.5, 0.35, 1);
+  }
+}

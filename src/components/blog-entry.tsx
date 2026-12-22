@@ -1,39 +1,35 @@
 import Link from "next/link";
+import type { Post } from "@/lib/blog";
+import styles from "./blog.module.css";
 
-export function BlogEntry({
-  slug,
-  title,
-  excerpt,
-  index,
-}: {
-  slug: string;
-  title: string;
-  excerpt: string;
-  index: number;
-}) {
+const dateFormat = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+export function PostDate({ date }: { date: string }) {
+  if (!date) return null;
   return (
-    <Link
-      href={`/blog/${slug}`}
-      data-blog-link
-      className="group block py-[2.5vh] first:pt-0 md:first:pt-[2.5vh]"
-      style={{ textDecoration: "none" }}
-    >
-      <span
-        className="reveal block"
-        style={{ animationDelay: `${0.2 + index * 0.08}s` }}
-      >
-        <span className="serif text-[length:var(--text-entry-title)] leading-[1.4] tracking-[-0.01em] underline-link">
-          {title}
+    <time className={styles.date} dateTime={date.slice(0, 10)}>
+      {dateFormat.format(new Date(date))}
+    </time>
+  );
+}
+
+export function BlogEntry({ post }: { post: Post }) {
+  return (
+    <li>
+      <Link href={`/blog/${post.slug}`} className={styles.entry}>
+        <span className={styles.summary}>
+          <span className="font-medium">{post.title}</span>
+          {post.excerpt && (
+            <span className={styles.excerpt}>{post.excerpt}</span>
+          )}
         </span>
-        {excerpt && (
-          <span
-            className="serif block mt-1.5 text-[length:var(--text-entry-excerpt)]"
-            style={{ color: "var(--color-secondary)" }}
-          >
-            {excerpt}
-          </span>
-        )}
-      </span>
-    </Link>
+        <PostDate date={post.date} />
+      </Link>
+    </li>
   );
 }

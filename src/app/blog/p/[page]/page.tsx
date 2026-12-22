@@ -47,5 +47,7 @@ export default async function BlogPage({
   const totalPages = getPageCount();
   if (!Number.isInteger(n) || n < 1 || n > totalPages) notFound();
 
-  return <BlogPosts posts={getPostsForPage(n)} />;
+  return (
+    <BlogPosts posts={getPostsForPage(n)} page={n} totalPages={totalPages} />
+  );
 }

@@ -1,0 +1,70 @@
+.work li + li {
+  border-top: 1px solid var(--color-border);
+}
+.project {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10.5px;
+  padding-block: clamp(5.25px, 2.5svh - 13px, 8.75px);
+  color: var(--color-secondary);
+  text-wrap: pretty;
+}
+.project > div {
+  display: grid;
+  grid-template-columns: 8em minmax(0, 1fr);
+  align-items: center;
+  min-height: 35px;
+  min-width: 0;
+  gap: 10.5px;
+  overflow-wrap: anywhere;
+}
+.project h2 {
+  font-weight: 500;
+  color: var(--color-text);
+}
+.project svg {
+  flex: none;
+  color: var(--color-dim);
+}
+.project:focus-visible {
+  outline: 2px solid var(--color-text);
+  outline-offset: -2px;
+}
+.project:is(:focus-visible, :active),
+.project:is(:focus-visible, :active) svg {
+  color: var(--color-text);
+}
+@media (hover: hover) {
+  .project:hover,
+  .project:hover svg {
+    color: var(--color-text);
+  }
+}
+@media (max-width: 767px) {
+  .project {
+    padding-block: clamp(4px, 5svh - 35px, 8px);
+  }
+  .project > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.75px;
+  }
+  .project p {
+    font-size: 12px;
+    line-height: 1.3;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .project,
+  .project svg {
+    transition: color 150ms;
+  }
+  .work {
+    animation: enter 800ms var(--cubic) 100ms backwards;
+  }
+}
+@keyframes enter {
+  from {
+    opacity: 0;
+  }
+}

@@ -22,6 +22,17 @@ test("reserves a flexible 44–64px decorative sleeve without an interactive ele
   expect(markup).toContain("[&amp;&gt;img]:[corner-shape:inherit]");
   expect(markup).toContain("[clip-path:border-box]");
   expect(markup).toContain('aria-hidden="true"');
+  expect(markup).not.toContain("<canvas");
+  expect(markup).toContain("outline-transparent");
+  expect(markup).not.toContain("outline-white/10");
+  expect(markup).not.toContain("<a ");
+  expect(markup).not.toContain("<button");
+});
+
+test("keeps the optional ASCII sleeve overscan", () => {
+  const markup = renderToStaticMarkup(
+    <MobileAlbumCover src="https://example.com/cover.jpg" ascii />,
+  );
   expect(markup).toContain("<canvas");
   expect(markup).toContain("inset:-1px");
   expect(markup).toContain("width:calc(100% + 2px)");

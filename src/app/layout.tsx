@@ -1,19 +1,21 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
+import { frameSources } from "@/lib/motion/darkroom";
+import { SiteShell } from "@/components/site-shell";
 
-const ebGaramond = localFont({
-  variable: "--font-eb-garamond",
+const funnel = localFont({
+  variable: "--font-funnel",
   display: "swap",
   src: [
     {
-      path: "../fonts/eb-garamond-latin.woff2",
-      weight: "400 800",
+      path: "../../node_modules/@fontsource-variable/funnel-sans/files/funnel-sans-latin-wght-normal.woff2",
+      weight: "300 800",
       style: "normal",
     },
     {
-      path: "../fonts/eb-garamond-latin-italic.woff2",
-      weight: "400 800",
+      path: "../../node_modules/@fontsource-variable/funnel-sans/files/funnel-sans-latin-wght-italic.woff2",
+      weight: "300 800",
       style: "italic",
     },
   ],
@@ -24,8 +26,8 @@ export const viewport: Viewport = {
   initialScale: 1,
   viewportFit: "cover",
   themeColor: [
-    { media: "(prefers-color-scheme: dark)", color: "#0f0f0f" },
-    { media: "(prefers-color-scheme: light)", color: "#f5f3ef" },
+    { media: "(prefers-color-scheme: dark)", color: "#171717" },
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
   ],
 };
 
@@ -51,12 +53,8 @@ export const metadata: Metadata = {
     images: ["/og-image.png"],
   },
   icons: {
-    icon: [
-      { url: "/logo-white.svg", type: "image/svg+xml" },
-    ],
-    apple: [
-      { url: "/logo-white.svg" },
-    ],
+    icon: [{ url: "/logo-white.svg", type: "image/svg+xml" }],
+    apple: [{ url: "/logo-white.svg" }],
   },
   appleWebApp: {
     capable: true,
@@ -64,15 +62,39 @@ export const metadata: Metadata = {
   },
 };
 
+const startup = `
+  try {
+    if (localStorage.getItem("peril-width") === "wide")
+      document.documentElement.setAttribute("data-wide", "");
+  } catch {}
+  if (/^\\/(?:index|photos|blog(?:\\/p\\/\\d+)?)?(?:\\.html|\\/)?$/.test(location.pathname)) {
+    const frames = ${JSON.stringify(frameSources).replaceAll("<", "\\u003c")};
+    let previous;
+    try { previous = sessionStorage.getItem("peril-darkroom-frame"); } catch {}
+    const frame = frames.find(([id]) => id === previous) || frames[0];
+    if (frame) {
+      const link = document.createElement("link");
+      link.rel = "preload";
+      link.as = "image";
+      link.fetchPriority = "high";
+      link.href = frame[1];
+      document.head.append(link);
+    }
+  }
+`;
+
 export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="antialiased">
-      <body className={ebGaramond.variable}>
-        {children}
+    <html lang="en" className="antialiased" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: startup }} />
+      </head>
+      <body className={funnel.variable}>
+        <SiteShell>{children}</SiteShell>
       </body>
     </html>
   );

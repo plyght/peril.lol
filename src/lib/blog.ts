@@ -24,10 +24,12 @@ function linkifyCitations(rawHtml: string): string {
   );
 
   let srcIdx = 0;
-  const taggedSources = sourcesBlock.replace(/<li>/g, () => {
-    srcIdx++;
-    return `<li id="source-${srcIdx}"><a href="#ref-${srcIdx}-1" class="cite-back" data-source="${srcIdx}"><span class="cite-bracket">[</span><span class="cite-num">${srcIdx}</span><span class="cite-bracket">]</span></a> `;
-  });
+  const taggedSources = sourcesBlock
+    .replace("<ol>", '<ol class="sources" role="list">')
+    .replace(/<li>/g, () => {
+      srcIdx++;
+      return `<li id="source-${srcIdx}"><a href="#ref-${srcIdx}-1" class="cite-back" data-source="${srcIdx}"><span class="cite-bracket">[</span><span class="cite-num">${srcIdx}</span><span class="cite-bracket">]</span></a> `;
+    });
 
   const occurrences: Record<number, number> = {};
   const body = rawHtml

@@ -15,6 +15,7 @@ type TrackMetadata = {
   track_name?: string;
   artist_name?: string;
   release_name?: string;
+  additional_info?: { origin_url?: string };
   mbid_mapping?: {
     caa_id?: number | null;
     caa_release_mbid?: string | null;
@@ -45,10 +46,16 @@ async function getListens(
   }
 
   const data: {
-    payload?: { listens?: { track_metadata?: TrackMetadata }[] };
+    payload?: {
+      playing_now?: boolean;
+      listens?: { track_metadata?: TrackMetadata }[];
+    };
   } = await response.json();
   return {
-    listens: data.payload?.listens ?? [],
+    listens:
+      endpoint === "playing-now" && data.payload?.playing_now === false
+        ? []
+        : (data.payload?.listens ?? []),
     retryAfter:
       response.headers.get("X-RateLimit-Remaining") === "0"
         ? Number(response.headers.get("X-RateLimit-Reset-In")) || 1
@@ -74,16 +81,75 @@ function searchTerm(value: string) {
   return value.replace(/[\\"]/g, "\\$&");
 }
 
+function appleSong(metadata?: TrackMetadata) {
+  const origin = metadata?.additional_info?.origin_url;
+  if (!origin) return;
+  try {
+    const url = new URL(origin);
+    if (url.origin !== "https://music.apple.com") return;
+    const [, country, type, ...parts] = url.pathname.split("/");
+    if (!country || !/^[a-z]{2}$/.test(country)) return;
+    const id =
+      type === "song"
+        ? parts.filter(Boolean).at(-1)
+        : type === "album"
+          ? url.searchParams.get("i")
+          : null;
+    if (id && /^[1-9]\d{0,15}$/.test(id)) return { id, country };
+  } catch {
+    return;
+  }
+}
+
+async function appleCover(
+  song: { id: string; country: string },
+  signal: AbortSignal,
+) {
+  try {
+    const response = await fetch(
+      `https://itunes.apple.com/lookup?${new URLSearchParams(song)}`,
+      {
+        signal: AbortSignal.any([signal, AbortSignal.timeout(1800)]),
+        cache: "force-cache",
+        credentials: "omit",
+        referrerPolicy: "no-referrer",
+      },
+    );
+    if (!response.ok) return;
+    const data: {
+      results?: { kind: string; trackId: number; artworkUrl100?: string }[];
+    } = await response.json();
+    const art = data.results?.find(
+      (item) => item.kind === "song" && String(item.trackId) === song.id,
+    )?.artworkUrl100;
+    if (!art) return;
+    const url = new URL(art);
+    if (url.protocol === "https:" && url.hostname.endsWith(".mzstatic.com"))
+      return url.href;
+  } catch {
+    signal.throwIfAborted();
+  }
+}
+
 async function withAlbumCover(
   track: ListenBrainzTrack | null,
-  album: string | undefined,
+  metadata: TrackMetadata | undefined,
   signal?: AbortSignal,
 ) {
-  if (!track || track.art || !album) return track;
+  if (!track || track.art) return track;
+  const album = metadata?.release_name;
+  const song = appleSong(metadata);
+  if (!album && !song) return track;
 
   try {
     const timeout = AbortSignal.timeout(4000);
     const lookupSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
+    if (song) {
+      const art = await appleCover(song, lookupSignal);
+      lookupSignal.throwIfAborted();
+      if (art) return { ...track, art };
+    }
+    if (!album) return track;
     const params = new URLSearchParams({
       query: `releasegroup:"${searchTerm(album)}" AND artist:"${searchTerm(track.artist)}"`,
       fmt: "json",
@@ -160,7 +226,8 @@ export async function fetchListenBrainzTrack(
   signal?.throwIfAborted();
   const metadata = current?.track_metadata;
   const live = toTrack(metadata, true);
-  if (live && (live.art || !metadata?.release_name)) return live;
+  if (live && (live.art || (!metadata?.release_name && !appleSong(metadata))))
+    return live;
   if (live) onMetadata?.(live);
 
   // ListenBrainz exposes its remaining quota to browsers. Wait only when
@@ -176,8 +243,9 @@ export async function fetchListenBrainzTrack(
     signal?.throwIfAborted();
     const saved = latest?.track_metadata;
     const track = toTrack(saved, false);
-    if (track && !track.art && saved?.release_name) onMetadata?.(track);
-    return withAlbumCover(track, saved?.release_name, signal);
+    if (track && !track.art && (saved?.release_name || appleSong(saved)))
+      onMetadata?.(track);
+    return withAlbumCover(track, saved, signal);
   }
 
   try {
@@ -196,5 +264,5 @@ export async function fetchListenBrainzTrack(
     signal?.throwIfAborted();
   }
 
-  return withAlbumCover(live, metadata?.release_name, signal);
+  return withAlbumCover(live, metadata, signal);
 }

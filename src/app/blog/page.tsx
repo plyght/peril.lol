@@ -1,4 +1,4 @@
-import { getPostsForPage } from "@/lib/blog";
+import { getAllPosts } from "@/lib/blog";
 import { BlogPosts } from "@/components/blog-index";
 import type { Metadata } from "next";
 
@@ -22,5 +22,5 @@ export const metadata: Metadata = {
 };
 
 export default function Blog() {
-  return <BlogPosts posts={getPostsForPage(1)} />;
+  return <BlogPosts posts={getAllPosts()} />;
 }

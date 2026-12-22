@@ -1,5 +1,9 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+import { ArrowLeft } from "@/components/site-icons";
 import { getAllPosts, getPost } from "@/lib/blog";
+import { PostDate } from "@/components/blog-entry";
+import styles from "@/components/blog.module.css";
 import { notFound } from "next/navigation";
 import { CitationHandler } from "@/components/citation-handler";
 import { PostEntrance } from "@/components/post-entrance";
@@ -49,10 +53,17 @@ export default async function BlogPost({
   const post = await getPost(slug);
   if (!post) notFound();
 
+  const backLink = (
+    <Link href="/blog" className={styles.back} aria-label="Back to writing">
+      <ArrowLeft size={16} aria-hidden="true" />
+      Writing
+    </Link>
+  );
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "Article",
     headline: post.title,
+    ...(post.date ? { datePublished: post.date } : {}),
     author: {
       "@type": "Person",
       name: "plyght",
@@ -68,21 +79,20 @@ export default async function BlogPost({
   };
 
   return (
-    <div className="relative z-10 max-w-[700px] mt-[3vh] md:mt-[6vh] pb-[4vh]">
+    <div>
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
 
-      <div className="reveal reveal-d2 mb-[3vh] md:mb-[4vh]">
-        <h1 className="serif text-[clamp(26px,5.5vw,38px)] md:text-[clamp(22px,5vw,34px)] leading-[1.3] tracking-[-0.015em] font-medium">
-          {post.title}
-        </h1>
+      <div className={`reveal ${styles.heading}`}>
+        {backLink}
+        <h1>{post.title}</h1>
+        <PostDate date={post.date} />
       </div>
 
       <article
-        className="post-content serif text-[clamp(20px,18px+0.5vw,24px)] md:text-[clamp(16px,2.2vw,20px)] leading-[1.75] tracking-[-0.005em]"
-        style={{ color: "var(--color-text)" }}
+        className={`post-content ${styles.post}`}
         dangerouslySetInnerHTML={{ __html: post.content }}
       />
       <PostEntrance />

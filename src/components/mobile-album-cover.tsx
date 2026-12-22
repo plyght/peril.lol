@@ -51,11 +51,20 @@ function saveSleeve(src: string, image: HTMLImageElement) {
   }
 }
 
-export function MobileAlbumCover({ src }: { src: string }) {
+export function MobileAlbumCover({
+  src,
+  reserved = false,
+  ascii = false,
+}: {
+  src: string;
+  reserved?: boolean;
+  ascii?: boolean;
+}) {
   const cover = useCoverImage();
   const [preview, setPreview] = useState(() => restoreSleeve(src));
   const sleeve = useRef<HTMLSpanElement>(null);
   const ready = !!cover.image || !!preview;
+  const visible = ascii ? cover.visible || !!preview : ready;
 
   useEffect(() => {
     if (cover.image && !cover.fallback && !preview)
@@ -68,6 +77,7 @@ export function MobileAlbumCover({ src }: { src: string }) {
     const el = sleeve.current;
     const title = el?.nextElementSibling;
     if (
+      reserved ||
       !ready ||
       preview ||
       !el ||
@@ -85,7 +95,7 @@ export function MobileAlbumCover({ src }: { src: string }) {
       { duration: 450, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
     );
     return () => slide.cancel();
-  }, [ready, preview]);
+  }, [ready, preview, reserved]);
   if (!src || cover.failed) return null;
 
   return (
@@ -93,7 +103,8 @@ export function MobileAlbumCover({ src }: { src: string }) {
       ref={sleeve}
       aria-hidden="true"
       data-sleeve={ready ? "ready" : "loading"}
-      className={`relative block aspect-square min-w-[44px] max-w-[64px] flex-[1_0_44px] overflow-hidden rounded-[calc(100%/6.854)] [corner-shape:squircle] [&>canvas]:rounded-none [&>img]:rounded-[inherit] [&>img]:[corner-shape:inherit] supports-[clip-path:border-box]:overflow-visible supports-[clip-path:border-box]:[clip-path:border-box] outline outline-1 -outline-offset-1 ${cover.revealed || preview ? "outline-white/10" : "outline-transparent"}`}
+      data-cached={!!preview || undefined}
+      className={`relative block aspect-square min-w-[44px] max-w-[64px] flex-[1_0_44px] overflow-hidden rounded-[calc(100%/6.854)] [corner-shape:squircle] [&>canvas]:rounded-none [&>img]:rounded-[inherit] [&>img]:[corner-shape:inherit] supports-[clip-path:border-box]:overflow-visible supports-[clip-path:border-box]:[clip-path:border-box] outline outline-1 -outline-offset-1 ${(ascii ? cover.revealed || preview : ready) ? "outline-white/10" : "outline-transparent"}`}
     >
       <Image
         key={preview ? "cached" : String(cover.fallback)}
@@ -105,9 +116,9 @@ export function MobileAlbumCover({ src }: { src: string }) {
         height={64}
         loading="eager"
         unoptimized
-        className={`block size-full object-cover ${cover.visible || preview ? "opacity-100" : "opacity-0"}`}
+        className={`block size-full object-cover ${visible ? "opacity-100" : "opacity-0"}`}
       />
-      {!preview && !cover.revealed && (
+      {ascii && !preview && !cover.revealed && (
         <AsciiReveal
           src={cover.image}
           ready={!!cover.image}

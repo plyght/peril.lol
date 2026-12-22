@@ -192,3 +192,110 @@ test("reports the latest saved track before a slow album search", async () => {
   await fetchListenBrainzTrack(undefined, (track) => events.push(track.track));
   expect(events).toEqual([sampleTrack.track_name, "search"]);
 });
+
+test("shows saved track before fetching exact Apple Music song artwork", async () => {
+  const events: string[] = [];
+  const art = "https://is1-ssl.mzstatic.com/image/thumb/100x100bb.jpg";
+  fetchMock = spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(payload())
+    .mockResolvedValueOnce(
+      payload({
+        ...sampleTrack,
+        additional_info: {
+          origin_url: "https://music.apple.com/us/song/12345",
+        },
+      }),
+    )
+    .mockImplementationOnce(async () => {
+      events.push("lookup");
+      return Response.json({
+        results: [{ kind: "song", trackId: 12345, artworkUrl100: art }],
+      });
+    });
+  const track = await fetchListenBrainzTrack(undefined, (t) =>
+    events.push(t.track),
+  );
+  expect(events).toEqual([sampleTrack.track_name, "lookup"]);
+  expect(track?.art).toBe(art);
+  expect(fetchMock.mock.calls[2]?.[0]).toBe(
+    "https://itunes.apple.com/lookup?id=12345&country=us",
+  );
+});
+
+test("requires an exact Apple song ID and trusted artwork host, then falls back", async () => {
+  fetchMock = spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(
+      payload({
+        ...sampleTrack,
+        additional_info: {
+          origin_url: "https://music.apple.com/gb/album/name/777?i=9876",
+        },
+      }),
+    )
+    .mockResolvedValueOnce(payload())
+    .mockResolvedValueOnce(
+      Response.json({
+        results: [
+          {
+            kind: "song",
+            trackId: 777,
+            artworkUrl100: "https://is1-ssl.mzstatic.com/other.jpg",
+          },
+          {
+            kind: "song",
+            trackId: 9876,
+            artworkUrl100: "https://is1-ssl.mzstatic.com.example.com/wrong.jpg",
+          },
+        ],
+      }),
+    )
+    .mockResolvedValueOnce(Response.json({ "release-groups": [] }));
+  const track = await fetchListenBrainzTrack();
+  expect(track?.art).toBe("");
+  expect(fetchMock.mock.calls[2]?.[0]).toBe(
+    "https://itunes.apple.com/lookup?id=9876&country=gb",
+  );
+  expect(String(fetchMock.mock.calls[3]?.[0])).toStartWith(
+    "https://musicbrainz.org/",
+  );
+});
+
+test("does not follow unrelated or malformed origin URLs", async () => {
+  for (const origin_url of [
+    "not a url",
+    "https://music.apple.com.example.com/us/song/12345",
+    "https://music.apple.com/us/album/name/9876",
+  ]) {
+    fetchMock = spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      payload({
+        track_name: "Track",
+        artist_name: "Artist",
+        additional_info: { origin_url },
+      }),
+    );
+    expect((await fetchListenBrainzTrack())?.art).toBe("");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    fetchMock.mockRestore();
+  }
+});
+
+test("a stopped player does not promote leftover metadata to live", async () => {
+  fetchMock = spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(
+      Response.json({
+        payload: {
+          playing_now: false,
+          listens: [{ track_metadata: sampleTrack }],
+        },
+      }),
+    )
+    .mockResolvedValueOnce(
+      payload({ track_name: "Latest", artist_name: "Artist" }),
+    );
+  expect(await fetchListenBrainzTrack()).toEqual({
+    track: "Latest",
+    artist: "Artist",
+    live: false,
+    art: "",
+  });
+});

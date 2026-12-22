@@ -11,6 +11,7 @@ out/
 
 # generated
 public/og/
+public/motion/frames/
 
 # system
 .DS_Store
