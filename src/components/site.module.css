@@ -126,11 +126,14 @@
   color: var(--color-secondary);
   transition: color 150ms;
 }
-.links a:hover svg {
-  color: var(--color-text);
-}
-.links a:hover {
-  color: var(--color-secondary);
+@media (hover: hover) {
+  .links a:hover svg {
+    color: var(--color-text);
+  }
+  .links a:hover,
+  .email button:hover {
+    color: var(--color-secondary);
+  }
 }
 .email {
   position: relative;
@@ -143,9 +146,6 @@
   min-height: 35px;
   cursor: pointer;
   transition: color 150ms;
-}
-.email button:hover {
-  color: var(--color-secondary);
 }
 .copyState {
   display: grid;
@@ -447,29 +447,8 @@
     gap: 18px;
     margin-top: 14px;
   }
-  .links a,
-  .email button {
-    min-height: 44px;
-  }
-
-  [data-design="focus"] .nav {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 4px;
-    padding-block: 6px;
-  }
-  [data-design="focus"] .nav a {
-    justify-content: center;
-    height: 44px;
-    padding-inline: 0;
-    gap: 6px;
-    font-size: 15px;
-  }
 }
 @media (max-width: 490px) {
-  [data-design="focus"] .links {
-    gap: 14px;
-  }
   [data-design="focus"] .music[data-turntable] {
     padding-inline-start: 60px;
   }
@@ -489,10 +468,6 @@
   }
   .links a svg {
     display: none;
-  }
-  .links a:last-child {
-    padding-inline: 8px;
-    margin-inline: -8px;
   }
 }
 .layout[data-design="focus"] .nav[data-work] {
@@ -595,8 +570,66 @@
   }
 }
 
+@media (width < 768px), (pointer: coarse) {
+  [data-design="focus"] .links {
+    gap: 4px;
+    margin-inline: -5px -8px;
+  }
+  .links a,
+  .email button {
+    min-width: 44px;
+    min-height: 44px;
+    padding-inline: 5px;
+    justify-content: center;
+    border-radius: 6px;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+  .links a:active,
+  .email button:active {
+    background-color: var(--color-accent-wash);
+    color: var(--color-text);
+  }
+  .manual {
+    top: auto;
+    bottom: 100%;
+    padding: 6px 10px;
+    background: var(--color-surface);
+    border-radius: 6px;
+    box-shadow: 0 2px 8px #0002;
+    -webkit-user-select: all;
+  }
+}
+
 @media (width < 768px),
   (pointer: coarse) and (orientation: landscape) and (height < 541px) {
+  [data-design="focus"] .sidebar {
+    margin-bottom: 9px;
+  }
+  [data-design="focus"] .nav {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+    min-height: 0;
+    padding: 0;
+  }
+  [data-design="focus"] .nav a {
+    justify-content: center;
+    height: 44px;
+    padding-inline: 0;
+    border-block: 6px solid transparent;
+    border-radius: 6px / 12px;
+    background-clip: padding-box;
+    gap: 5px;
+    font-size: 14px;
+  }
+  .nav a svg {
+    width: 14px;
+    height: 14px;
+  }
+  .nav .widthSwitch {
+    display: none;
+  }
   .layout[data-design="focus"]:has(nav[data-work]) {
     display: grid;
     grid-template-rows: auto minmax(0, 1fr);
@@ -612,32 +645,31 @@
   .section nav[data-work] + main {
     container-type: size;
   }
+  @media (height >= 820px) {
+    .layout[data-design="focus"] {
+      padding-block: clamp(16px, 22svh - 163px, 72px);
+    }
+  }
   @media (height < 820px) {
     .banner {
       max-height: clamp(60px, 100svh - 560px, 147px);
       object-fit: cover;
-    }
-    .banner,
-    [data-design="focus"] .sidebar {
       margin-bottom: 9px;
     }
     [data-design="focus"] .bio {
       margin-top: 9px;
-      font-size: 15px;
+      font-size: clamp(15px, 4.25vw, 16px);
       line-height: 1.4;
     }
     [data-design="focus"] .actions {
       margin-top: 7px;
-    }
-    [data-design="focus"] .nav {
-      padding-block: 3px;
     }
   }
   @media (height < 660px) {
     [data-design="focus"] .bio {
       margin-top: 6px;
       line-height: 1.33;
-      font-size: 14px;
+      font-size: 15px;
     }
     [data-design="focus"] .actions {
       margin-top: 4px;
@@ -654,6 +686,7 @@
     [data-design="focus"] .bio {
       margin-top: 4px;
       line-height: 1.28;
+      font-size: 14px;
     }
   }
   @media (orientation: portrait) and (height < 530px) {
@@ -661,13 +694,13 @@
       display: none;
     }
     [data-design="focus"] .bio {
-      font-size: 13px;
+      line-height: 1.2;
     }
   }
   @media (orientation: landscape) and (height < 541px) {
     .layout[data-design="focus"]:has(nav[data-work]) {
-      grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1.13fr);
-      gap: 22px;
+      grid-template: minmax(0, 1fr) / repeat(2, minmax(0, 1fr));
+      gap: clamp(16px, 5vw - 15px, 22px);
       max-width: 910px;
       width: calc(100% - 32px);
       padding-block: 8px;
@@ -678,37 +711,22 @@
       margin-bottom: 0;
     }
     .layout:has(nav[data-work]) .bio {
-      font-size: clamp(13px, 5.45cqi, 14px);
+      font-size: clamp(13px, 5.45cqi, min(4.2svh, 15px));
       line-height: 1.32;
-    }
-    .layout:has(nav[data-work]) .nav {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 3px;
-      padding-block: 3px;
-    }
-    .layout:has(nav[data-work]) .nav a {
-      justify-content: center;
-      height: 42px;
-      padding-inline: 0;
-      font-size: 14px;
-    }
-    .layout:has(nav[data-work]) .widthSwitch {
-      display: none;
     }
     .layout:has(nav[data-work]) .banner {
       max-height: clamp(46px, 100svh - 286px, 110px);
     }
-    @container (width < 265px) {
+    @container (width < 285px) {
+      [data-design="focus"] .music[data-turntable] {
+        padding-inline-start: 58px;
+      }
       [data-design="focus"] .links {
         font-size: 13px;
       }
     }
     @container (width < 410px) {
       [data-design="focus"] .actions {
-        gap: 12px;
-      }
-      [data-design="focus"] .links {
         gap: 12px;
       }
       .links a svg,

@@ -11,6 +11,17 @@
 
 @media (max-width: 767px), (hover: none), (pointer: coarse), (pointer: none) {
   .interactive a {
+    display: inline-block;
+    position: relative;
+    line-height: 24px;
+    padding-inline: 3px;
+    margin-inline: -3px;
+    border-radius: 4px;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    &:active {
+      background-color: var(--color-accent-wash);
+    }
     &[href="https://semicentric.co"] {
       --icon: url("/bio/semicentric.svg");
     }

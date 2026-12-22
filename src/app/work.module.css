@@ -60,31 +60,26 @@
   (pointer: coarse) and (orientation: landscape) and (height < 541px) {
   .work {
     display: grid;
-    height: min(100%, 340px);
+    height: min(100%, 270px);
     grid-auto-rows: 1fr;
   }
   .project {
     height: 100%;
     padding-block: 0;
-    font-size: 15px;
-  }
-  .project p {
     font-size: 14px;
-    line-height: 1.3;
+    line-height: 1.25;
+  }
+  .project svg {
+    width: 14px;
+    height: 14px;
   }
   @container (width < 455px) {
     .project > div {
       grid-template-columns: minmax(0, 1fr);
       gap: 1px;
     }
-    .project {
-      line-height: 1.25;
-    }
   }
-  @container (height < 264px) or (width < 310px) {
-    .project {
-      font-size: 14px;
-    }
+  @container (width < 310px) {
     .project p {
       font-size: 13px;
     }

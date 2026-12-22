@@ -224,7 +224,26 @@ export function Profile() {
     "idle" | "copying" | "copied" | "manual"
   >("idle");
   const copied = contact === "copied";
+  const emailRef = useRef<HTMLDivElement>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (contact !== "manual") return;
+    function dismiss(event: Event) {
+      if (!emailRef.current?.contains(event.target as Node)) setContact("idle");
+    }
+    function escape(event: KeyboardEvent) {
+      if (event.key === "Escape") setContact("idle");
+    }
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("focusin", dismiss);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("focusin", dismiss);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [contact]);
 
   useEffect(
     () => () => {
@@ -275,7 +294,7 @@ export function Profile() {
       </div>
       <div className={styles.actions}>
         <div className={`reveal reveal-d1 ${styles.links}`}>
-          <div className={styles.email}>
+          <div ref={emailRef} className={styles.email}>
             <button
               type="button"
               aria-label="Copy email address"
@@ -323,6 +342,7 @@ export function Profile() {
             GitHub <ArrowUpRight aria-hidden="true" size={14} />
           </a>
           <a
+            aria-label="X (Twitter)"
             href="https://x.com/pliiight"
             target="_blank"
             rel="noopener noreferrer"
