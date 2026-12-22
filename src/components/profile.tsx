@@ -77,6 +77,39 @@ function Vinyl({ title }: { title: string }) {
   );
 }
 
+function SongLine({ children }: { children: React.ReactNode }) {
+  const textRef = useRef<HTMLSpanElement>(null);
+  const containerRef = useRef<HTMLSpanElement>(null);
+  const [needsMarquee, setNeedsMarquee] = useState(false);
+  useEffect(() => {
+    const container = containerRef.current;
+    const text = textRef.current;
+    if (!container || !text) return;
+    // Observe just one copy, excluding the duplicate and gap used by the
+    // looping marquee. Font swaps and resizes no longer need timed rechecks.
+
+    const measure = () =>
+      setNeedsMarquee(text.offsetWidth > container.clientWidth + 1);
+    const observer = new ResizeObserver(measure);
+    observer.observe(container);
+    observer.observe(text);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <span
+      className={styles.clip}
+      ref={containerRef}
+      data-overflow={needsMarquee}
+    >
+      <span className={styles.loop}>
+        <span ref={textRef}>{children}</span>
+        {needsMarquee && <span aria-hidden="true">{children}</span>}
+      </span>
+    </span>
+  );
+}
+
 function Music() {
   preconnect("https://api.listenbrainz.org", { crossOrigin: "anonymous" });
   const ascii = useAsciiReveal();
@@ -89,9 +122,6 @@ function Music() {
   const isFading = player.phase === "fading";
   useCoverPalette(anchor, displayedTrack?.art, displayedTrack?.track);
 
-  const textRef = useRef<HTMLSpanElement>(null);
-  const containerRef = useRef<HTMLSpanElement>(null);
-  const [needsMarquee, setNeedsMarquee] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
@@ -145,25 +175,6 @@ function Music() {
     return () => clearTimeout(timer);
   }, [isFading]);
 
-  useEffect(() => {
-    const container = containerRef.current;
-    const text = textRef.current;
-    if (!displayedTrack || !container || !text) return;
-    // Observe just one copy, excluding the duplicate and gap used by the
-    // looping marquee. Font swaps and resizes no longer need timed rechecks.
-
-    const measure = () =>
-      setNeedsMarquee(text.offsetWidth > container.clientWidth + 1);
-    const observer = new ResizeObserver(measure);
-    observer.observe(container);
-    observer.observe(text);
-    return () => observer.disconnect();
-  }, [displayedTrack]);
-  const title = displayedTrack && (
-    <>
-      {displayedTrack.track} <span>· {displayedTrack.artist}</span>
-    </>
-  );
   return (
     <a
       aria-hidden={player.phase === "loading"}
@@ -188,16 +199,11 @@ function Music() {
             src={displayedTrack.art}
           />
           <span className={styles.song}>
-            <span
-              className={styles.clip}
-              ref={containerRef}
-              data-overflow={needsMarquee}
-            >
-              <span className={styles.loop}>
-                <span ref={textRef}>{title}</span>
-                {needsMarquee && <span aria-hidden="true">{title}</span>}
-              </span>
-            </span>
+            <SongLine>
+              {displayedTrack.track}
+              <span> · {displayedTrack.artist}</span>
+            </SongLine>
+            <SongLine>{displayedTrack.artist}</SongLine>
           </span>
         </>
       ) : player.phase === "loading" ? null : (

@@ -7,7 +7,6 @@ import DIconCheck from "@dokedu/icons/react/check";
 import DIconArrowUpRight from "@dokedu/icons/react/arrow-up-right";
 import DIconChevronLeft from "@dokedu/icons/react/chevron-left";
 import DIconChevronRight from "@dokedu/icons/react/chevron-right";
-import DIconArrowLeft from "@dokedu/icons/react/arrow-left";
 import DIconClose from "@dokedu/icons/react/close";
 function icon(Outline: DokeduIcon) {
   return function SiteIcon({ size = 16 }: { size?: number }) {
@@ -23,5 +22,4 @@ export const Check = icon(DIconCheck);
 export const ArrowUpRight = icon(DIconArrowUpRight);
 export const ChevronLeft = icon(DIconChevronLeft);
 export const ChevronRight = icon(DIconChevronRight);
-export const ArrowLeft = icon(DIconArrowLeft);
 export const X = icon(DIconClose);

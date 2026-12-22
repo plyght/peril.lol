@@ -297,7 +297,12 @@ export function Editions({ posts }: { posts: Post[] }) {
         const { style, flecks } = binding(slug);
         return (
           <li key={slug}>
-            <Link href={`/blog/${slug}`} aria-label={title} style={style}>
+            <Link
+              href={`/blog/${slug}`}
+              scroll={false}
+              aria-label={title}
+              style={style}
+            >
               <span className={styles.book} aria-hidden="true">
                 <span className={styles.jacket}>
                   {!Art && <span className={styles.bookTitle}>{title}</span>}

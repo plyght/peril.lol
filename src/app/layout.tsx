@@ -1,7 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
-import { frameSources } from "@/lib/motion/darkroom";
 import { SiteShell } from "@/components/site-shell";
 
 const funnel = localFont({
@@ -67,20 +66,6 @@ const startup = `
     if (localStorage.getItem("peril-width") === "wide")
       document.documentElement.setAttribute("data-wide", "");
   } catch {}
-  if (/^\\/(?:index|photos|blog(?:\\/p\\/\\d+)?)?(?:\\.html|\\/)?$/.test(location.pathname)) {
-    const frames = ${JSON.stringify(frameSources).replaceAll("<", "\\u003c")};
-    let previous;
-    try { previous = sessionStorage.getItem("peril-darkroom-frame"); } catch {}
-    const frame = frames.find(([id]) => id === previous) || frames[0];
-    if (frame) {
-      const link = document.createElement("link");
-      link.rel = "preload";
-      link.as = "image";
-      link.fetchPriority = "high";
-      link.href = frame[1];
-      document.head.append(link);
-    }
-  }
 `;
 
 export default function RootLayout({

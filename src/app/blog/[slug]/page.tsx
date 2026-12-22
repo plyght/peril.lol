@@ -1,6 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { ArrowLeft } from "@/components/site-icons";
 import { getAllPosts, getPost } from "@/lib/blog";
 import { PostDate } from "@/components/blog-entry";
 import styles from "@/components/blog.module.css";
@@ -53,12 +51,6 @@ export default async function BlogPost({
   const post = await getPost(slug);
   if (!post) notFound();
 
-  const backLink = (
-    <Link href="/blog" className={styles.back} aria-label="Back to writing">
-      <ArrowLeft size={16} aria-hidden="true" />
-      Writing
-    </Link>
-  );
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "Article",
@@ -86,7 +78,6 @@ export default async function BlogPost({
       />
 
       <div className={`reveal ${styles.heading}`}>
-        {backLink}
         <h1>{post.title}</h1>
         <PostDate date={post.date} />
       </div>

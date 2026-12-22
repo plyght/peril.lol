@@ -164,8 +164,7 @@
   white-space: nowrap;
 }
 
-.pager a,
-.back {
+.pager a {
   display: inline-flex;
   align-items: center;
   gap: 5.25px;
@@ -184,9 +183,6 @@
   justify-self: start;
   margin-left: -7px;
 }
-.back {
-  margin-left: -10.5px;
-}
 
 .pager a[rel="next"] {
   grid-area: 1 / 3;
@@ -195,8 +191,7 @@
 }
 
 .entry:focus-visible,
-.pager a:focus-visible,
-.back:focus-visible {
+.pager a:focus-visible {
   color: var(--color-text);
   background-color: var(--color-surface);
   outline: 2px solid currentColor;
@@ -205,19 +200,15 @@
 
 @media (hover: hover) {
   .entry:hover,
-  .pager a:hover,
-  .back:hover {
+  .pager a:hover {
     color: var(--color-text);
     background-color: var(--color-surface);
   }
 }
 
 .heading {
-  margin-bottom: 28px;
-}
-
-.back {
-  margin-top: -7px;
+  padding-top: 10.5px;
+  margin-bottom: 24px;
 }
 
 .heading h1 {
@@ -225,7 +216,6 @@
   font-weight: 500;
   line-height: 1.25;
   text-wrap: balance;
-  margin-top: 21px;
 }
 
 .heading .date {
@@ -255,8 +245,7 @@
     margin-inline: -14px;
   }
 
-  .pager a,
-  .back {
+  .pager a {
     min-height: 44px;
   }
 }

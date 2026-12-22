@@ -6,7 +6,7 @@ import Narrow from "@dokedu/icons/react/arrows-to-axis-vertical";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Profile } from "./profile";
-import { defaultScene, useSiteMotion } from "./site-motion";
+import { Seascape } from "./seascape";
 import styles from "./site.module.css";
 
 const sections = [
@@ -45,8 +45,7 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()?.replace(/\/$/, "") || "/";
   const index =
     sections.some(({ href }) => pathname === href) ||
-    pathname.startsWith("/blog/p/");
-  const stage = useSiteMotion(index);
+    pathname.startsWith("/blog/");
   const nav = (
     <nav
       className={styles.nav}
@@ -74,7 +73,7 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
     <div className={index ? styles.layout : styles.reading} data-design="focus">
       {index && (
         <aside className={styles.sidebar}>
-          <div ref={stage} className={styles.scene} data-scene={defaultScene} />
+          <Seascape />
           <Profile />
         </aside>
       )}

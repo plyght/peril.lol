@@ -21,7 +21,7 @@ export function PostDate({ date }: { date: string }) {
 export function BlogEntry({ post }: { post: Post }) {
   return (
     <li>
-      <Link href={`/blog/${post.slug}`} className={styles.entry}>
+      <Link href={`/blog/${post.slug}`} scroll={false} className={styles.entry}>
         <span className={styles.summary}>
           <span className="font-medium">{post.title}</span>
           {post.excerpt && (

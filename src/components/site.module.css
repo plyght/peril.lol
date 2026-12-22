@@ -90,7 +90,6 @@
   margin-top: 28px;
   font-size: 16px;
   line-height: 26px;
-  text-wrap: pretty;
 }
 .bio p + p {
   margin-top: 14px;
@@ -157,7 +156,7 @@
 }
 .manual {
   position: absolute;
-  top: 100%;
+  top: calc(100% - 8px);
   user-select: all;
   white-space: nowrap;
 }
@@ -166,7 +165,6 @@
   align-items: center;
   gap: 10.5px;
   position: relative;
-  margin-top: 35px;
   min-height: 44px;
   font-size: 14px;
 }
@@ -198,9 +196,15 @@
   white-space: nowrap;
   overflow: hidden;
 }
+.clip + .clip {
+  display: none;
+  color: var(--color-secondary);
+  font-size: 13px;
+}
 .loop {
   display: flex;
   width: max-content;
+  margin-inline-start: auto;
   gap: 0;
 }
 .loop > span > span {
@@ -339,7 +343,8 @@
   margin-top: 0;
 }
 [data-design="focus"] .music {
-  width: min(100%, 255px);
+  width: fit-content;
+  max-width: min(100%, 255px);
   justify-self: end;
   margin: 0;
 }
@@ -373,73 +378,6 @@
 [data-design="focus"] .nav a[aria-current] {
   background-color: var(--color-accent-wash);
 }
-@media (max-width: 767px) {
-  .layout[data-design="focus"],
-  .reading,
-  .reading[data-design="focus"] {
-    display: block;
-    max-width: 581px;
-    width: calc(100% - 28px);
-    padding: 28px 0 63px;
-  }
-  .sidebar,
-  [data-design="focus"] .sidebar {
-    margin-bottom: 17.5px;
-  }
-  .bio {
-    margin-top: 17.5px;
-  }
-  .bio p + p {
-    margin-top: 7px;
-  }
-  .links {
-    margin-top: 10.5px;
-  }
-  .links a,
-  .email button {
-    min-height: 44px;
-  }
-
-  .music:global(.mobile-player) {
-    margin-top: 10.5px;
-    max-width: 100%;
-  }
-  .layout .nav {
-    margin-bottom: 14px;
-  }
-  [data-design="focus"] .nav {
-    gap: 3.5px;
-    padding-block: 3.5px;
-  }
-  [data-design="focus"] .nav a {
-    height: 42px;
-    padding-inline: 8.75px;
-    gap: 5.25px;
-  }
-}
-@media (min-width: 541px) {
-  [data-design="focus"] .music:global(.mobile-player) {
-    margin-top: 0;
-  }
-}
-@media (max-width: 540px) {
-  [data-design="focus"] .actions {
-    display: block;
-  }
-  [data-design="focus"] .music {
-    justify-self: start;
-    width: 100%;
-    margin-top: 3.5px;
-  }
-}
-@media (max-width: 350px) {
-  [data-design="focus"] .nav a {
-    padding-inline: 5.25px;
-  }
-  [data-design="focus"] .location {
-    font-size: 11px;
-  }
-}
 @media (prefers-reduced-motion: reduce) {
   .clip[data-overflow="true"] .loop {
     animation: none;
@@ -458,31 +396,10 @@
   }
 }
 
-.scene {
-  position: relative;
-  isolation: isolate;
-  height: clamp(86px, 21vw, 116px);
-  margin-bottom: 14px;
-  user-select: none;
-  -webkit-user-select: none;
-}
-.scene[data-scene="off"] {
-  display: none;
-}
-.scene[data-scene="darkroom"] {
-  height: auto;
-  aspect-ratio: 2.7;
-  margin-bottom: 21px;
-}
 .layout[data-design="focus"] {
   padding-block: clamp(18px, 18svh - 119px, 96px);
 }
-[data-design="focus"] .scene[data-scene="darkroom"] {
-  width: 100%;
-  max-height: clamp(112px, 48svh - 240px, 280px);
-}
-@media (max-height: 975px), (max-width: 767px) {
-  [data-design="focus"] .scene[data-scene="darkroom"],
+@media (max-height: 975px), (width < 768px) {
   [data-design="focus"] .sidebar {
     margin-bottom: 14px;
   }
@@ -494,59 +411,71 @@
     margin-top: 10.5px;
   }
 }
-@media (max-width: 767px) {
+@media (width < 768px) {
+  :is(.layout, .reading)[data-design="focus"] {
+    width: calc(100% - clamp(28px, 20vw - 42px, 36px));
+  }
+  .reading[data-design="focus"] {
+    padding-block: 28px 63px;
+  }
   .layout[data-design="focus"] {
     padding-block: clamp(14px, 10svh - 68px, 28px) 21px;
   }
-  [data-design="focus"] .scene[data-scene="darkroom"] {
-    max-height: clamp(75px, 45svh - 270px, 172px);
-  }
-  [data-design="focus"] .bio {
-    font-size: 15px;
-    line-height: clamp(22px, 2.7svh, 24px);
-  }
-  [data-design="focus"] .sidebar {
-    margin-bottom: 7px;
+  [data-design="focus"] .location {
+    font-size: 13px;
   }
   [data-design="focus"] .actions {
-    margin-top: 7px;
+    gap: 18px;
+    margin-top: 14px;
   }
-  .layout[data-design="focus"] .nav {
-    margin-bottom: 3.5px;
+  .links a,
+  .email button {
+    min-height: 44px;
   }
-}
-.scene[data-scene="darkroom"] > button {
-  position: absolute;
-  inset: 0;
-  display: block;
-  width: 100%;
-  height: 100%;
-  cursor: pointer;
-  border-radius: 7px;
-  overflow: hidden;
-  mask-image:
-    linear-gradient(#000d, black 8% 92%, #000d),
-    linear-gradient(90deg, #000d, black 4% 96%, #000d);
-  mask-composite: intersect;
-}
-.scene[data-scene="darkroom"] [data-motion] {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  background: var(--color-bg);
-  object-fit: cover;
-}
-.scene[data-scene="darkroom"]:has(button:focus-visible) {
-  outline: 2px solid var(--color-text);
-  outline-offset: 4px;
-  border-radius: 7px;
-}
-.scene button:focus-visible {
-  outline: 2px solid var(--color-text);
-  outline-offset: 4px;
-}
 
+  [data-design="focus"] .nav {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+    padding-block: 6px;
+  }
+  [data-design="focus"] .nav a {
+    justify-content: center;
+    height: 44px;
+    padding-inline: 0;
+    gap: 6px;
+    font-size: 15px;
+  }
+}
+@media (max-width: 490px) {
+  [data-design="focus"] .links {
+    gap: 14px;
+  }
+  [data-design="focus"] .music[data-turntable] {
+    padding-inline-start: 60px;
+  }
+  .song {
+    line-height: 1.36;
+  }
+  .loop > span > span {
+    display: none;
+  }
+  .clip + .clip {
+    display: block;
+  }
+}
+@media (max-width: 380px) {
+  [data-design="focus"] .location {
+    font-size: 12px;
+  }
+  .links a svg {
+    display: none;
+  }
+  .links a:last-child {
+    padding-inline: 8px;
+    margin-inline: -8px;
+  }
+}
 .layout[data-design="focus"] .nav[data-work] {
   margin-bottom: 0;
 }
