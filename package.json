@@ -16,6 +16,7 @@
   "dependencies": {
     "@dokedu/icons": "0.3.3",
     "@fontsource-variable/funnel-sans": "^5.3.1",
+    "@fontsource-variable/golos-text": "5.3.1",
     "@radix-ui/react-hover-card": "^1.1.19",
     "framer-motion": "^12.42.2",
     "gray-matter": "^4.0.3",
