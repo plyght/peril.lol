@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
+import { Blast } from "@/components/blast";
 import { SiteShell } from "@/components/site-shell";
 
 const funnel = localFont({
@@ -66,6 +67,13 @@ const startup = `
     if (localStorage.getItem("peril-width") === "wide")
       document.documentElement.setAttribute("data-wide", "");
   } catch {}
+  if (location.pathname === "/" && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    const root = document.documentElement;
+    root.setAttribute("data-blast", "waiting");
+    setTimeout(() => {
+      if (root.getAttribute("data-blast") === "waiting") root.removeAttribute("data-blast");
+    }, 2500);
+  }
 `;
 
 export default function RootLayout({
@@ -79,6 +87,7 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: startup }} />
       </head>
       <body className={funnel.variable}>
+        <Blast />
         <SiteShell>{children}</SiteShell>
       </body>
     </html>

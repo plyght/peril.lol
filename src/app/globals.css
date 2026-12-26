@@ -224,6 +224,65 @@ a {
   }
 }
 
+/* The homepage opens on the blast (components/blast). The startup script sets
+   the attribute before first paint, and the page makes its entrance once the
+   last frame starts to burn away. */
+html[data-blast]::before {
+  content: "";
+  position: fixed;
+  z-index: 99;
+  inset: 0;
+  background: #000;
+}
+html[data-blast] {
+  overflow: hidden;
+  scrollbar-gutter: auto;
+}
+html[data-blast] .reveal {
+  animation-play-state: paused;
+}
+.blast {
+  position: fixed;
+  z-index: 100;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+/* Beside the fire, where all three shots are dark. A phone has room below. */
+.blast-caption {
+  position: fixed;
+  z-index: 101;
+  top: 50%;
+  left: 9vw;
+  display: grid;
+  color: #fff3e4;
+  font-size: clamp(1.125rem, 1.7vw, 1.75rem);
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+  translate: 0 -50%;
+  pointer-events: none;
+}
+.blast-caption[hidden] {
+  display: none;
+}
+.blast-caption[data-now] {
+  color: #171717;
+}
+.blast-caption span + span {
+  min-height: 1lh;
+  opacity: 0.6;
+}
+@media (max-aspect-ratio: 1) {
+  .blast-caption {
+    top: auto;
+    bottom: 16vh;
+    left: 0;
+    right: 0;
+    text-align: center;
+    translate: none;
+  }
+}
+
 /* Release the filter layer after entry, especially on long articles. */
 .reveal {
   animation: reveal 0.8s cubic-bezier(0.22, 1, 0.36, 1) backwards;
