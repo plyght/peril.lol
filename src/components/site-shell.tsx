@@ -48,7 +48,7 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
     pathname.startsWith("/blog/");
   const nav = (
     <nav
-      className={styles.nav}
+      className={`page-enter reveal-d2 ${styles.nav}`}
       data-work={pathname === "/" || undefined}
       aria-label="Main"
     >
@@ -74,7 +74,7 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
       {index && (
         <aside className={styles.sidebar}>
           <Image
-            className={styles.banner}
+            className={`page-enter ${styles.banner}`}
             src="/header.webp"
             width={1500}
             height={500}

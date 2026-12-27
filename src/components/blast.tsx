@@ -7,11 +7,11 @@ import {
   END,
   FACE,
   FILM,
-  flightAt,
   GRAIN,
   LAND,
   LINE,
   lineAt,
+  markAt,
   WHITEOUT,
 } from "@/lib/blast";
 
@@ -37,6 +37,8 @@ export function Blast() {
     film.preload = "auto";
     film.src = FILM;
 
+    const stage = document.createElement("div");
+    stage.className = "blast-stage";
     const canvas = document.createElement("canvas");
     canvas.className = "blast";
     canvas.setAttribute("aria-hidden", "true");
@@ -49,17 +51,35 @@ export function Blast() {
     mark.setAttribute("aria-hidden", "true");
     mark.dataset.on = "";
 
+    const layout = document.querySelector('[data-design="focus"]');
+    let density = 1;
     const resize = () => {
-      const density = Math.min(
-        devicePixelRatio,
-        Math.sqrt(PIXELS / (innerWidth * innerHeight)),
+      if (!layout || !stage.isConnected) return;
+      const bounds = layout.getBoundingClientRect();
+      const top = Math.max(0, bounds.top);
+      const available = Math.min(innerHeight, bounds.bottom) - top;
+      const width = Math.min(bounds.width, available * 1.5);
+      const height = Math.min(
+        width * (innerWidth < 768 ? 1 : 9 / 16),
+        available * 0.85,
       );
-      canvas.width = Math.ceil(innerWidth * density);
-      canvas.height = Math.ceil(innerHeight * density);
+      stage.style.left = `${bounds.left + bounds.width / 2}px`;
+      stage.style.top = `${top + available / 2}px`;
+      stage.style.width = `${width}px`;
+      stage.style.height = `${height}px`;
+      density = Math.min(
+        devicePixelRatio,
+        Math.sqrt(PIXELS / (width * height)),
+      );
+      const pixelWidth = Math.ceil(width * density);
+      const pixelHeight = Math.ceil(height * density);
+      if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
+      if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
     };
-    resize();
+    const observer = new ResizeObserver(resize);
 
     let home: Element | null = null;
+    let from: DOMRect | null = null;
     let blast: ReturnType<typeof createBlast> = null;
     let frame = 0;
     let time = 0;
@@ -70,8 +90,8 @@ export function Blast() {
     const stop = () => {
       cancelAnimationFrame(frame);
       listeners.abort();
-      canvas.remove();
-      line.remove();
+      observer.disconnect();
+      stage.remove();
       mark.remove();
       root.removeAttribute("data-landing");
       film.removeAttribute("src");
@@ -85,19 +105,22 @@ export function Blast() {
     };
     const land = () => {
       if (!home) return;
-      if (!root.hasAttribute("data-landing")) {
+      if (!from) {
+        from = mark.getBoundingClientRect();
         root.setAttribute("data-landing", "");
-        root.removeAttribute("data-blast");
-        canvas.remove();
+        document.body.append(mark);
+        stage.remove();
+        observer.disconnect();
       }
       // The page is making its own entrance, so its mark may still be moving.
-      const to = home.getBoundingClientRect();
-      const flown = flightAt(time);
-      const x = (to.x + to.width / 2 - innerWidth / 2) * flown;
-      const y = (to.y + to.height / 2 - innerHeight / 2) * flown;
-      const width = parseFloat(getComputedStyle(home, "::before").width);
-      const scale = 1 + (width / mark.clientWidth - 1) * flown;
-      mark.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
+      const { x, y, size } = markAt(
+        time,
+        from,
+        home.getBoundingClientRect(),
+        parseFloat(getComputedStyle(home, "::before").width),
+      );
+      mark.style.inset = `${y}px auto auto ${x}px`;
+      mark.style.width = mark.style.height = `${size}px`;
     };
     const tick = (now: number) => {
       const delta = Math.min(now - (previous ?? now), 100) / 1000;
@@ -109,7 +132,7 @@ export function Blast() {
           : film.currentTime;
       stalled = next > time ? 0 : stalled + delta;
       time = next;
-      if (time >= END || stalled > 1) return finish();
+      if (stalled > 1 || time >= END) return finish();
       line.style.opacity = `${lineAt(time)}`;
       mark.dataset.on =
         time < BLAST
@@ -119,7 +142,7 @@ export function Blast() {
             : time < LAND
               ? "white"
               : "page";
-      if (time < LAND) blast?.draw(time);
+      if (time < LAND) blast?.draw(time, density);
       else land();
       frame = requestAnimationFrame(tick);
     };
@@ -127,9 +150,12 @@ export function Blast() {
       // Too late: the page is already showing.
       if (!root.hasAttribute("data-blast")) return stop();
       home = document.querySelector("[data-mark]");
-      if (!blast || !home) return finish();
+      if (!blast || !home || !layout) return finish();
       root.setAttribute("data-blast", "lit");
-      document.body.append(canvas, line, mark);
+      stage.append(canvas, line, mark);
+      document.body.append(stage);
+      observer.observe(layout);
+      resize();
       frame = requestAnimationFrame(tick);
     };
 

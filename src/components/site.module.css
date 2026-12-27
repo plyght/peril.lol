@@ -594,10 +594,6 @@
   [data-design="focus"] .actions {
     display: contents;
   }
-  .identity > *,
-  .details > * {
-    animation: inherit;
-  }
   .mark {
     grid-area: 2 / 1;
     margin-right: 10px;

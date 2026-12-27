@@ -27,6 +27,11 @@ const SNAP = [10, 5, 1.5];
 
 const clamp = (value: number) => Math.min(1, Math.max(0, value));
 
+function fade(value: number) {
+  const t = clamp(value);
+  return t * t * (3 - 2 * t);
+}
+
 export function faceAt(time: number) {
   // The nudge keeps a time that sits exactly on a frame from rounding down.
   const frame = Math.floor(time * 24 + 1e-4);
@@ -37,18 +42,30 @@ export function faceAt(time: number) {
     push,
     zoom: zoom * (1 + since * 0.0012),
     blur: push ? (SNAP[since] ?? 0) : 0,
-    light: clamp(frame / 9),
+    light: fade(time / at(9)),
     heat: clamp((frame - 12) / 28) ** 2,
   };
 }
 
 export function lineAt(time: number) {
-  return time < BLAST ? clamp((time * 24 - 4) / 6) : 0;
+  return time < BLAST ? fade((time * 24 - 4) / 6) : 0;
 }
 
 /** How far the mark has flown from the centre to its place in the page. */
 export function flightAt(time: number) {
   return 1 - (1 - clamp((time - LAND) / (END - LAND))) ** 4;
+}
+
+type Bounds = Pick<DOMRect, "x" | "y" | "width" | "height">;
+
+export function markAt(time: number, from: Bounds, to: Bounds, width: number) {
+  const flown = flightAt(time);
+  const mix = (start: number, end: number) => start + (end - start) * flown;
+  return {
+    x: mix(from.x, to.x + (to.width - width) / 2),
+    y: mix(from.y, to.y + (to.height - width) / 2),
+    size: mix(from.width, width),
+  };
 }
 
 const vertex = `attribute vec2 p; void main() { gl_Position = vec4(p, 0., 1.); }`;
@@ -57,16 +74,16 @@ const fragment = `
 precision highp float;
 uniform sampler2D film, face, grain;
 uniform vec2 size;
-uniform float scene, push, zoom, blur, light, heat, dot;
+uniform float scene, push, zoom, blur, light, heat, dot, paper;
 
 const vec2 STAGE = vec2(1280., 720.);
 
-vec3 drawing() {
+vec4 drawing() {
   // The stage is 1280 by 720. A narrow screen crops its sides, not the eyes.
   float unit = min(size.y / STAGE.y, size.x / 700.);
   vec2 frag = vec2(gl_FragCoord.x, size.y - gl_FragCoord.y);
   vec2 at = (frag - size * .5) / unit + STAGE * .5;
-  if (at.y < 0. || at.y > STAGE.y) return vec3(0.);
+  if (at.y < 0. || at.y > STAGE.y) return vec4(0.);
   vec2 origin = vec2(640. - 922. * zoom, min(0., 280. - 255. * zoom));
 
   float ink = 0.;
@@ -84,11 +101,14 @@ vec3 drawing() {
   float lit = 1. - smoothstep(250. + 60. * heat, 520. + 100. * heat, d);
   lit *= 1. - smoothstep(410., 535., at.y);
   // Where the screen is taller than the stage, its top edge falls off too.
-  lit *= mix(1., smoothstep(0., 130., at.y), step(STAGE.y * unit + 1., size.y));
+  lit *= smoothstep(0., 130., at.y);
   lit *= light;
   float n = texture2D(grain, (frag / dot + push * vec2(47., 83.)) / 128.).r;
   float tone = smoothstep(-.1, .1, lit * 1.2 - .1 - n);
-  return ink * tone * mix(vec3(.69, .706, .745), vec3(1., .588, .259), heat);
+  vec3 cool = mix(vec3(.69, .706, .745), vec3(.18, .20, .24), paper);
+  vec3 hot = mix(vec3(1., .588, .259), vec3(.72, .25, .06), paper);
+  float coverage = mix(ink, 1. - ink, paper);
+  return coverage * tone * vec4(mix(cool, hot, heat), 1.);
 }
 
 vec3 footage() {
@@ -101,9 +121,8 @@ vec3 footage() {
 }
 
 void main() {
-  vec3 color = scene < .5 ? drawing() : scene < 1.5 ? vec3(0.) :
-    scene < 2.5 ? footage() : vec3(1.);
-  gl_FragColor = vec4(color, 1.);
+  gl_FragColor = scene < .5 ? drawing() : scene < 1.5 ? vec4(0.) :
+    scene < 2.5 ? vec4(footage(), 1.) : vec4(1.);
 }`;
 
 export function createBlast(
@@ -164,6 +183,7 @@ export function createBlast(
   }
 
   const size = gl.getUniformLocation(program, "size");
+  const lightTheme = matchMedia("(prefers-color-scheme: light)");
   const uniforms = new Map<string, WebGLUniformLocation | null>();
   const set = (name: string, value: number) => {
     if (!uniforms.has(name))
@@ -172,17 +192,18 @@ export function createBlast(
   };
 
   return {
-    draw(time: number) {
+    draw(time: number, density: number) {
       const scene = [DARK, BLAST, WHITEOUT].filter((cut) => time >= cut).length;
       if (scene === 2)
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, film);
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.uniform2f(size, canvas.width, canvas.height);
       set("scene", scene);
+      set("paper", Number(lightTheme.matches));
       for (const [name, value] of Object.entries(faceAt(time)))
         set(name, value);
       // Dots keep their size on screen however dense its pixels are.
-      set("dot", Math.max(1, (canvas.width / innerWidth) * 0.7));
+      set("dot", Math.max(1, density * 0.7));
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     },
     destroy() {

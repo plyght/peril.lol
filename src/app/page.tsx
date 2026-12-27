@@ -33,7 +33,7 @@ export default function Home() {
   return (
     <>
       <h1 className="sr-only">Selected work by plyght</h1>
-      <ul className={styles.work}>
+      <ul className={`page-enter reveal-d3 ${styles.work}`}>
         {projects.map(({ title, description, href }) => (
           <li key={title}>
             <a

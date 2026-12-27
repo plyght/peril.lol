@@ -3,6 +3,7 @@ import { play as notepad } from "./char";
 import { draw as semicentric } from "./semicentric";
 
 const duration = 3150;
+const approachTime = 0.44;
 const alphabet = ".,:;i+=%8#@";
 
 function atlas(color) {
@@ -30,39 +31,39 @@ function atlas(color) {
   };
 }
 
+function ghostX(index, size, width, margin, travel) {
+  return margin <= 210
+    ? (margin - width) / 2
+    : size * (0.12 + travel * [0.67, 0.02, 1.39][index]);
+}
+
 function path(company, index, size, width, margin, height) {
-  const lift = Math.min(height * 0.43, size * 3.1);
+  const lift = Math.min(height * 0.43, size * 3.1) * (1 - index * 0.14);
   return Array.from({ length: 61 }, (_, i) => {
     const t = i / 60;
     const travel = 1 - (1 - t) ** 2.1;
     const sway = Math.sin(t * 11 + index * 1.7);
     let x, y, angle;
     if (company === "ghost") {
-      x =
-        (margin <= 210
-          ? (margin - width) / 2
-          : size * (0.12 + travel * [0.67, 0.02, 1.39][index])) +
-        width * sway * 0.105;
+      x = ghostX(index, size, width, margin, travel) + width * sway * 0.105;
       y =
-        width * 0.94 -
-        travel * (lift * (1 - index * 0.14) + width * 0.94) +
+        width * 1.2 -
+        travel * (lift + width * 1.2) +
         size * 0.059 * Math.sin(t * 16 + index);
       angle = sway * 9 + 6;
     } else {
-      const approach = 1 - Math.max(0, 1 - t / 0.44) ** 3;
-      const depart = Math.max(0, (t - 0.64) / 0.36) ** 2;
+      const approach = 1 - Math.max(0, 1 - t / approachTime) ** 3;
       x =
-        width * 0.95 -
-        approach * (0.45 * width + margin / 2) +
-        width * (0.09 * sway - 0.08 * depart);
+        width * 1.25 -
+        approach * (0.75 * width + margin / 2) +
+        width * 0.09 * sway;
       y =
-        height * (0.08 + 0.22 * approach - 0.3 * depart) -
+        height * (0.08 + 0.22 * approach) -
         width * (0.5 + 0.085 * Math.sin(t * 15));
-      angle = -24 + approach * 28 + 3 * sway + 48 * depart;
+      angle = -24 + approach * 28 + 3 * sway;
     }
     return {
       transform: `translate3d(${x}px,${y}px,0) rotate(${angle}deg)`,
-      opacity: (0.78 - index * 0.068) * Math.min(1, t * 6, (1 - t) * 4),
     };
   });
 }
@@ -72,7 +73,16 @@ export function play(stage, company, finish) {
   const margin = (stage.clientWidth - layout.offsetWidth) / 2;
   const height = stage.clientHeight;
   const ink = atlas(getComputedStyle(stage).color);
-  if (company === "char") return notepad(stage, margin, duration, finish, ink);
+  if (company === "char") {
+    return {
+      stop: notepad(stage, margin, duration, finish, ink),
+      leave: () =>
+        stage.animate(
+          { opacity: [1, 0] },
+          { duration: 270, easing: "ease-out", fill: "forwards" },
+        ),
+    };
+  }
   const left = company === "ghost";
   const draw = left ? ghost : semicentric;
   const scale = left && margin > 210 ? [1, 0.61, 0.46] : [1];
@@ -81,12 +91,14 @@ export function play(stage, company, finish) {
     margin * (scale.length > 1 ? 0.46 : 0.74),
     height * 0.39,
   );
+  const exitDuration = duration * (left ? 0.5 : approachTime);
   const group = scale.map((factor, index) => {
     const canvas = document.createElement("canvas");
     const width = size * factor;
     canvas.width = (left ? 35 : 51) * 12;
     canvas.height = (left ? 23 : 35) * 18;
     canvas.style.cssText = `position:absolute;${left ? "left" : "right"}:0;${left ? "bottom" : "top"}:0;width:${width}px;height:${width}px`;
+    canvas.style.opacity = String(0.78 - index * 0.068);
     stage.append(canvas);
     const ctx = canvas.getContext("2d");
     const stamp = ink.bind(null, ctx);
@@ -95,9 +107,28 @@ export function play(stage, company, finish) {
       path(company, index, size, width, margin, height),
       { duration, delay, fill: "both" },
     );
-    return { ctx, stamp, delay, flight };
+    const start = delay + duration - exitDuration;
+    const exit = left
+      ? {
+          translate: [
+            "0px",
+            `-${ghostX(index, size, width, margin, 1) + width * 1.25}px`,
+          ],
+        }
+      : {
+          translate: ["0px 0px", `0px -${height * 0.3 + width * 0.85}px`],
+          transform: ["rotate(0deg)", "rotate(58deg)", "rotate(78deg)"],
+        };
+    const departure = canvas.animate(exit, {
+      delay: start,
+      duration: exitDuration,
+      easing: "ease-in",
+      composite: "add",
+      fill: "both",
+    });
+    return { ctx, stamp, delay, flight, departure, start };
   });
-  group.at(-1).flight.onfinish = finish;
+  group.at(-1).departure.onfinish = finish;
   let frame;
   function render() {
     for (let index = 0; index < group.length; index++) {
@@ -111,8 +142,20 @@ export function play(stage, company, finish) {
       frame = requestAnimationFrame(render);
   }
   frame = requestAnimationFrame(render);
-  return () => {
-    cancelAnimationFrame(frame);
-    for (const { flight } of group) flight.cancel();
+  return {
+    leave() {
+      for (const { flight, delay, departure, start } of group) {
+        if (flight.currentTime < delay) flight.pause();
+        if (departure.currentTime < start) departure.currentTime = start;
+      }
+      return group.at(-1).departure;
+    },
+    stop() {
+      cancelAnimationFrame(frame);
+      for (const { flight, departure } of group) {
+        flight.cancel();
+        departure.cancel();
+      }
+    },
   };
 }

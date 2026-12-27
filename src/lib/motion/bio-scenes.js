@@ -26,33 +26,27 @@ function listen(bio) {
   const options = { signal: events.signal };
   let active;
   let current;
-  let exiting;
+  const exiting = new Set();
   let revision = 0;
 
   function clear(immediate = false) {
     revision++;
     active = undefined;
     document.removeEventListener("scroll", reset);
-    exiting?.();
     if (!current) return;
-    const { stage, stop } = current;
+    const { stage, art } = current;
     current = undefined;
+    let exit;
     const remove = () => {
-      stop?.();
+      exiting.delete(remove);
+      exit?.cancel();
+      art?.stop();
       stage.remove();
-      exiting = undefined;
     };
     if (immediate) return remove();
-    const fade = stage.animate(
-      { opacity: [1, 0] },
-      { duration: 270, easing: "ease-out", fill: "forwards" },
-    );
-    fade.onfinish = remove;
-    exiting = () => {
-      fade.onfinish = null;
-      fade.cancel();
-      remove();
-    };
+    exit = art.leave();
+    exiting.add(remove);
+    exit.onfinish = remove;
   }
 
   async function enter(link) {
@@ -75,7 +69,7 @@ function listen(bio) {
       stage.setAttribute("aria-hidden", "true");
       document.body.append(stage);
       current = { stage };
-      current.stop = play(stage, company, () => {
+      current.art = play(stage, company, () => {
         if (current?.stage === stage) clear(true);
       });
     } catch {
@@ -83,7 +77,10 @@ function listen(bio) {
     }
   }
 
-  const reset = () => clear(true);
+  const reset = () => {
+    clear(true);
+    for (const remove of exiting) remove();
+  };
   for (const link of bio.querySelectorAll("a")) {
     const exit = () => {
       if (active === link) clear();

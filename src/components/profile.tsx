@@ -187,7 +187,7 @@ function Music() {
       target="_blank"
       href={listenBrainzProfile}
       rel="noopener noreferrer"
-      className={`mobile-player ${styles.music} ${isFading ? "now-playing-fading" : ""}`}
+      className={`page-enter reveal-d1 mobile-player ${styles.music} ${isFading ? "now-playing-fading" : ""}`}
     >
       {displayedTrack ? (
         <>
@@ -254,17 +254,19 @@ export function Profile() {
 
   return (
     <>
-      <div className={`reveal ${styles.identity}`}>
+      <div className={styles.identity}>
         <IdentityMark />
         <div className={styles.details}>
-          <div className={styles.name}>plyght</div>
-          <div className={styles.location}>Washington, D.C.</div>
+          <div className={`page-enter ${styles.name}`}>plyght</div>
+          <div className={`page-enter ${styles.location}`}>
+            Washington, D.C.
+          </div>
         </div>
       </div>
       <div
         ref={bioRef}
         data-bio=""
-        className={`reveal reveal-d1 ${styles.bio} ${bio.interactive}`}
+        className={`page-enter reveal-d1 ${styles.bio} ${bio.interactive}`}
       >
         <p>
           I’m a high school senior from D.C., and I’m currently an engineering
@@ -302,7 +304,7 @@ export function Profile() {
         </p>
       </div>
       <div className={styles.actions}>
-        <div className={`reveal reveal-d1 ${styles.links}`}>
+        <div className={`page-enter reveal-d1 ${styles.links}`}>
           <div ref={emailRef} className={styles.email}>
             <button
               type="button"
