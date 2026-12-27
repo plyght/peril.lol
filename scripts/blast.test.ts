@@ -6,7 +6,6 @@ import {
   faceAt,
   flightAt,
   LAND,
-  lineAt,
   markAt,
   WHITEOUT,
 } from "../src/lib/blast";
@@ -27,25 +26,14 @@ test("the face snaps closer twice and heats up", () => {
   expect(faceAt(DARK)).toMatchObject({ light: 1, heat: 1, blur: 0 });
 });
 
-test("the line outlasts the face and is gone by the first blast", () => {
-  expect(lineAt(0)).toBe(0);
-  expect(lineAt(DARK)).toBe(1);
-  expect(lineAt(BLAST)).toBe(0);
-});
-
-test("the face and line ease in between film frames", () => {
-  for (const [sample, start, length] of [
-    [(time: number) => faceAt(time).light, 0, 9],
-    [lineAt, 4, 6],
-  ] as const) {
-    const at = (frame: number) => sample((start + frame) / 24);
-    expect(at(0)).toBe(0);
-    expect(at(0.5)).toBeGreaterThan(0);
-    expect(at(0.5)).toBeLessThan(at(1) / 2);
-    expect(at(length / 2)).toBeCloseTo(0.5);
-    expect(at(length - 0.5)).toBeGreaterThan(1 - 0.5 / length);
-    expect(at(length)).toBe(1);
-  }
+test("the face eases in between film frames", () => {
+  const light = (frame: number) => faceAt(frame / 24).light;
+  expect(light(0)).toBe(0);
+  expect(light(0.5)).toBeGreaterThan(0);
+  expect(light(0.5)).toBeLessThan(light(1) / 2);
+  expect(light(4.5)).toBeCloseTo(0.5);
+  expect(light(8.5)).toBeGreaterThan(1 - 0.5 / 9);
+  expect(light(9)).toBe(1);
 });
 
 test("the mark holds the centre until the page, then lands exactly", () => {

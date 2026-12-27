@@ -5,7 +5,6 @@
 export const FILM = "/blast.mp4";
 export const FACE = "/blast-face.webp";
 export const GRAIN = "/blast-grain.png";
-export const LINE = "death is the real engine";
 
 const at = (frame: number) => frame / 24;
 
@@ -45,10 +44,6 @@ export function faceAt(time: number) {
     light: fade(time / at(9)),
     heat: clamp((frame - 12) / 28) ** 2,
   };
-}
-
-export function lineAt(time: number) {
-  return time < BLAST ? fade((time * 24 - 4) / 6) : 0;
 }
 
 /** How far the mark has flown from the centre to its place in the page. */

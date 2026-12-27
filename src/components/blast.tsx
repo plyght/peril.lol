@@ -9,8 +9,6 @@ import {
   FILM,
   GRAIN,
   LAND,
-  LINE,
-  lineAt,
   markAt,
   WHITEOUT,
 } from "@/lib/blast";
@@ -42,10 +40,6 @@ export function Blast() {
     const canvas = document.createElement("canvas");
     canvas.className = "blast";
     canvas.setAttribute("aria-hidden", "true");
-    const line = document.createElement("p");
-    line.className = "blast-line";
-    line.setAttribute("aria-hidden", "true");
-    line.textContent = LINE;
     const mark = document.createElement("div");
     mark.className = "blast-mark";
     mark.setAttribute("aria-hidden", "true");
@@ -133,7 +127,6 @@ export function Blast() {
       stalled = next > time ? 0 : stalled + delta;
       time = next;
       if (stalled > 1 || time >= END) return finish();
-      line.style.opacity = `${lineAt(time)}`;
       mark.dataset.on =
         time < BLAST
           ? ""
@@ -152,7 +145,7 @@ export function Blast() {
       home = document.querySelector("[data-mark]");
       if (!blast || !home || !layout) return finish();
       root.setAttribute("data-blast", "lit");
-      stage.append(canvas, line, mark);
+      stage.append(canvas, mark);
       document.body.append(stage);
       observer.observe(layout);
       resize();
