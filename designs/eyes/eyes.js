@@ -6,7 +6,7 @@ window.Eyes = (() => {
   const sheet = new Image(), still = matchMedia("(prefers-reduced-motion: reduce)");
   const CW = 680, CH = 620, Q = 2, // the sheet is drawn at twice the unit
      WIDE = 700, TALL = 590, BROW = 126, EASE = .12;
-  let ink = null, inkColor = "", frame = 0, last = 0;
+  let ink = null, inkColor = "", key = "", night = false, frame = 0, last = 0;
   // value, velocity, target
   const s = {}; for (const k of ["l", "r", "lx", "ly", "rx", "ry", "b"]) s[k] = { v: 0, u: 0, t: 0 };
   s.l.v = s.r.v = -1; s.ly.v = s.ly.t = s.ry.v = s.ry.t = .7;
@@ -18,12 +18,25 @@ window.Eyes = (() => {
   const bell = (x) => Math.sin(Math.PI * Math.min(1, Math.max(0, (x - 88) / 572))) ** .85;
   const lift = (o, x) => (o > 0 ? -o * 118 : -o * 44) * bell(x);
 
+  const dab = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  const light = (c) => { dab.fillStyle = c; dab.fillRect(0, 0, 1, 1); const [r, g, b] = dab.getImageData(0, 0, 1, 1).data; return r * .3 + g * .59 + b * .11; };
+  const colours = () => getComputedStyle(document.body).color + getComputedStyle(document.documentElement).backgroundColor;
   function tint() {
-    inkColor = getComputedStyle(document.body).color;
+    inkColor = getComputedStyle(document.body).color; key = colours(); night = light(inkColor) > light(getComputedStyle(document.documentElement).backgroundColor);
     ink ||= document.createElement("canvas"); ink.width = CW * Q; ink.height = CH * 3 * Q;
     const c = ink.getContext("2d"); c.drawImage(sheet, 0, 0);
     c.globalCompositeOperation = "source-in"; c.fillStyle = inkColor; c.fillRect(0, 0, ink.width, ink.height);
   }
+
+  // each strip leans to meet the next, so the edges stay clean
+  function upper(o, dy) {
+    for (let x = 0; x < CW; x += 8) {
+      const y = lift(o, x), lean = (lift(o, x + 8) - y) / 8;
+      ctx.save(); ctx.transform(1, lean, 0, 1, 0, y - lean * x + dy);
+      ctx.drawImage(ink, x * Q, (CH + 300) * Q, 10 * Q, 225 * Q, x, 300, 10, 225); ctx.restore();
+    }
+  }
+  const lower = (open, dy) => ctx.drawImage(ink, 0, CH * 2 * Q, CW * Q, CH * Q, 0, open * 7 + dy, CW, CH);
 
   function eye(o, gx, gy, brow) {
     const open = Math.max(0, o);
@@ -35,9 +48,12 @@ window.Eyes = (() => {
     for (let x = 648; x >= 100; x -= 12) ctx.lineTo(x, Math.max(lerp(over, x) + 5, lerp(under, x) + lift(o, x) - 6));
     ctx.clip();
     const r = 126 - open * 30, cx = 350 + gx * (gx < 0 ? 86 : 124), cy = 478 - open * 22 + gy * (10 + open * 20);
-    ctx.fillStyle = inkColor; ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.fill();
+    ctx.fillStyle = inkColor;
+    // light ink on a dark page: the white of the eye is what gets inked, and the iris is left dark
+    if (night) { ctx.globalAlpha = Math.min(1, Math.max(0, (o + 1) * 2.5)); ctx.fillRect(60, 260, 620, 340); ctx.globalAlpha = 1; ctx.globalCompositeOperation = "destination-out"; }
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.fill();
     if (open > .08) {
-      ctx.globalCompositeOperation = "destination-out"; ctx.globalAlpha = Math.min(1, open * 2.4);
+      ctx.globalCompositeOperation = night ? "source-over" : "destination-out"; ctx.globalAlpha = Math.min(1, open * 2.4);
       // scratches in the iris, cut from the ink the way the brow's are
       for (let i = 0; i < 17; i++) {
         const a = .1 + i * .185 + Math.sin(i * 7.3) * .05, from = r * (.56 + .06 * Math.sin(i * 3.1)), to = r * (.8 + .09 * Math.sin(i * 5.7)), w = 2.4 + 1.3 * Math.sin(i * 2.3);
@@ -47,14 +63,11 @@ window.Eyes = (() => {
       }
       ctx.beginPath(); ctx.ellipse(cx + r * .32, cy - r * .3, r * .17, r * .13, -.5, 0, 7); ctx.fill();
     }
+    // and a dark line is kept between it and the lids
+    const gap = night ? 11 * Math.min(1, Math.max(0, o + .75)) : 0;
+    if (gap) { ctx.globalAlpha = 1; ctx.globalCompositeOperation = "destination-out"; for (const g of [gap / 2, gap]) { upper(o, g); lower(open, -g * .8); } }
     ctx.restore();
-    // each strip leans to meet the next, so the edges stay clean
-    for (let x = 0; x < CW; x += 8) {
-      const y = lift(o, x), lean = (lift(o, x + 8) - y) / 8;
-      ctx.save(); ctx.transform(1, lean, 0, 1, 0, y - lean * x);
-      ctx.drawImage(ink, x * Q, (CH + 300) * Q, 10 * Q, 225 * Q, x, 300, 10, 225); ctx.restore();
-    }
-    ctx.drawImage(ink, 0, CH * 2 * Q, CW * Q, CH * Q, 0, open * 7, CW, CH);
+    upper(o, 0); lower(open, 0);
   }
 
   function draw() {
@@ -80,7 +93,7 @@ window.Eyes = (() => {
     draw(); frame = moving && !document.hidden ? requestAnimationFrame(step) : 0;
   }
   const wake = () => { if (!frame) { last = performance.now(); frame = requestAnimationFrame(step); } };
-  const raise = (y) => mood + (1 - mood) * (.1 + Math.max(0, .3 - s[y].t) * .3); // looking up opens them, as it does for anyone
+  const raise = (y) => mood + (1 - mood) * ((night ? .34 : .1) + Math.max(0, .3 - s[y].t) * .3); // looking up opens them, as it does for anyone
   function pose() { s.l.t = shut || wink === "l" ? -1 : raise("ly"); s.r.t = shut || wink === "r" ? -1 : raise("ry"); s.b.t = shut ? -.35 : wink ? -.2 : mood * .9; wake(); }
   function blink() {
     clearTimeout(blinkTimer);
@@ -109,7 +122,7 @@ window.Eyes = (() => {
   sheet.src = "eye.webp";
   new ResizeObserver(size).observe(pair[0].canvas);
   // colour follows the page (night, and the player's album colours)
-  let tinting = 0; const follow = () => { cancelAnimationFrame(tinting); const until = performance.now() + 900; const go = (n) => { if (ink && getComputedStyle(document.body).color !== inkColor) { tint(); draw(); } if (n < until) tinting = requestAnimationFrame(go); }; tinting = requestAnimationFrame(go); };
+  let tinting = 0; const follow = () => { cancelAnimationFrame(tinting); const until = performance.now() + 900; const go = (n) => { if (ink && colours() !== key) { const was = night; tint(); if (was !== night) pose(); draw(); } if (n < until) tinting = requestAnimationFrame(go); }; tinting = requestAnimationFrame(go); };
   new MutationObserver(follow).observe(document.documentElement, { attributes: true, attributeFilter: ["style", "class", "data-theme"] });
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", follow);
   return { look, mood(m) { mood = m; pose(); }, sleep(v) { shut = v; pose(); }, pair };
