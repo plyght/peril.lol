@@ -1,36 +1,39 @@
 import { expect, test } from "bun:test";
 import {
-  agoAt,
   BLAST,
-  BURN,
+  DARK,
   END,
-  FILM_END,
-  flashAt,
-  SHOTS,
-  shotAt,
+  faceAt,
+  flightAt,
+  LAND,
+  lineAt,
   WHITEOUT,
 } from "../src/lib/blast";
 
-test("only the bomb and the end go white", () => {
-  expect(flashAt(BLAST - 0.01)).toBe(0);
-  expect(flashAt(BLAST)).toBe(1);
-  expect(flashAt(WHITEOUT)).toBe(0);
-  expect(flashAt(FILM_END)).toBe(1);
-  expect(flashAt(BURN)).toBe(1);
-  expect(END).toBeGreaterThan(BURN);
+test("the scenes run in order", () => {
+  const cuts = [0, DARK, BLAST, WHITEOUT, LAND, END];
+  expect(cuts).toEqual(cuts.toSorted((a, b) => a - b));
 });
 
-test("each era is held for less time than the one before", () => {
-  const cuts = SHOTS.slice(0, 5).map((shot) => shot.start);
-  const lengths = cuts.slice(1).map((cut, index) => cut - cuts[index]);
-  for (let index = 1; index < lengths.length; index++)
-    expect(lengths[index]).toBeLessThan(lengths[index - 1]);
+test("the face snaps closer twice and heats up", () => {
+  const before = faceAt(15 / 24);
+  const after = faceAt(16 / 24);
+  expect(before).toMatchObject({ push: 0, blur: 0, heat: expect.any(Number) });
+  expect(after).toMatchObject({ push: 1, blur: 10 });
+  expect(after.zoom).toBeGreaterThan(before.zoom * 1.2);
+  expect(faceAt(31 / 24)).toMatchObject({ push: 2, blur: 10 });
+  expect(faceAt(0)).toMatchObject({ light: 0, heat: 0 });
+  expect(faceAt(DARK)).toMatchObject({ light: 1, heat: 1, blur: 0 });
 });
 
-test("captions count the years from today", () => {
-  expect(agoAt(0, 2026)).toBe("1,000,000 years ago");
-  expect(agoAt(BLAST, 2026)).toBe("81 years ago");
-  expect(agoAt(BLAST, 2045)).toBe("100 years ago");
-  expect(shotAt(BURN).name).toBe("Now");
-  expect(agoAt(BURN, 2026)).toBe("");
+test("the line outlasts the face and is gone by the first blast", () => {
+  expect(lineAt(0)).toBe(0);
+  expect(lineAt(DARK)).toBe(1);
+  expect(lineAt(BLAST)).toBe(0);
+});
+
+test("the mark holds the centre until the page, then lands exactly", () => {
+  expect(flightAt(WHITEOUT)).toBe(0);
+  expect(flightAt(LAND)).toBe(0);
+  expect(flightAt(END)).toBe(1);
 });

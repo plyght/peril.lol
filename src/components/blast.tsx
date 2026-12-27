@@ -2,17 +2,28 @@
 
 import { useEffect } from "react";
 import {
-  agoAt,
-  BURN,
+  BLAST,
   createBlast,
   END,
+  FACE,
   FILM,
-  FILM_END,
-  shotAt,
+  flightAt,
+  GRAIN,
+  LAND,
+  LINE,
+  lineAt,
+  WHITEOUT,
 } from "@/lib/blast";
 
-// The film is 540 lines tall, so a sharper canvas would only sharpen the grain.
-const PIXELS = 1_200_000;
+// Enough for the grain to stay crisp without filling a 4K screen.
+const PIXELS = 2_100_000;
+
+const load = async (src: string) => {
+  const image = new Image();
+  image.src = src;
+  await image.decode();
+  return image;
+};
 
 export function Blast() {
   useEffect(() => {
@@ -29,33 +40,40 @@ export function Blast() {
     const canvas = document.createElement("canvas");
     canvas.className = "blast";
     canvas.setAttribute("aria-hidden", "true");
-    const caption = document.createElement("p");
-    caption.className = "blast-caption";
-    caption.setAttribute("aria-hidden", "true");
-    const name = document.createElement("span");
-    const ago = document.createElement("span");
-    caption.append(name, ago);
+    const line = document.createElement("p");
+    line.className = "blast-line";
+    line.setAttribute("aria-hidden", "true");
+    line.textContent = LINE;
+    const mark = document.createElement("div");
+    mark.className = "blast-mark";
+    mark.setAttribute("aria-hidden", "true");
+    mark.dataset.on = "";
 
     const resize = () => {
-      const scale = Math.min(1, Math.sqrt(PIXELS / (innerWidth * innerHeight)));
-      canvas.width = Math.ceil(innerWidth * scale);
-      canvas.height = Math.ceil(innerHeight * scale);
+      const density = Math.min(
+        devicePixelRatio,
+        Math.sqrt(PIXELS / (innerWidth * innerHeight)),
+      );
+      canvas.width = Math.ceil(innerWidth * density);
+      canvas.height = Math.ceil(innerHeight * density);
     };
     resize();
 
+    let home: Element | null = null;
     let blast: ReturnType<typeof createBlast> = null;
     let frame = 0;
     let time = 0;
     let stalled = 0;
     let previous: number | null = null;
-    const year = new Date().getFullYear();
     const listeners = new AbortController();
     const { signal } = listeners;
     const stop = () => {
       cancelAnimationFrame(frame);
       listeners.abort();
       canvas.remove();
-      caption.remove();
+      line.remove();
+      mark.remove();
+      root.removeAttribute("data-landing");
       film.removeAttribute("src");
       film.load();
       blast?.destroy();
@@ -65,42 +83,67 @@ export function Blast() {
       root.removeAttribute("data-blast");
       stop();
     };
+    const land = () => {
+      if (!home) return;
+      if (!root.hasAttribute("data-landing")) {
+        root.setAttribute("data-landing", "");
+        root.removeAttribute("data-blast");
+        canvas.remove();
+      }
+      // The page is making its own entrance, so its mark may still be moving.
+      const to = home.getBoundingClientRect();
+      const flown = flightAt(time);
+      const x = (to.x + to.width / 2 - innerWidth / 2) * flown;
+      const y = (to.y + to.height / 2 - innerHeight / 2) * flown;
+      const width = parseFloat(getComputedStyle(home, "::before").width);
+      const scale = 1 + (width / mark.clientWidth - 1) * flown;
+      mark.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
+    };
     const tick = (now: number) => {
       const delta = Math.min(now - (previous ?? now), 100) / 1000;
       previous = now;
       // The film keeps time while it runs, and the clock takes over after it.
       const next =
-        time >= FILM_END || film.ended
-          ? Math.max(time, FILM_END) + delta
+        time >= WHITEOUT || film.ended
+          ? Math.max(time, WHITEOUT) + delta
           : film.currentTime;
       stalled = next > time ? 0 : stalled + delta;
       time = next;
       if (time >= END || stalled > 1) return finish();
-      if (time >= BURN) {
-        root.removeAttribute("data-blast");
-        canvas.style.pointerEvents = "none";
-      }
-      name.textContent = shotAt(time).name;
-      ago.textContent = agoAt(time, year);
-      caption.toggleAttribute("data-now", name.textContent === "Now");
-      caption.hidden = time >= BURN;
-      blast?.draw(time);
+      line.style.opacity = `${lineAt(time)}`;
+      mark.dataset.on =
+        time < BLAST
+          ? ""
+          : time < WHITEOUT
+            ? "blast"
+            : time < LAND
+              ? "white"
+              : "page";
+      if (time < LAND) blast?.draw(time);
+      else land();
       frame = requestAnimationFrame(tick);
     };
     const start = () => {
       // Too late: the page is already showing.
       if (!root.hasAttribute("data-blast")) return stop();
-      blast = createBlast(canvas, film);
-      if (!blast) return finish();
+      home = document.querySelector("[data-mark]");
+      if (!blast || !home) return finish();
       root.setAttribute("data-blast", "lit");
-      document.body.append(canvas, caption);
+      document.body.append(canvas, line, mark);
       frame = requestAnimationFrame(tick);
     };
 
     film.addEventListener("playing", start, { signal, once: true });
     film.addEventListener("error", finish, { signal });
-    // Browsers that refuse to autoplay go straight to the page.
-    film.play().catch(finish);
+    Promise.all([load(FACE), load(GRAIN)])
+      .then(([face, grain]) => {
+        if (signal.aborted) return;
+        blast = createBlast(canvas, film, face, grain);
+        if (!blast) return finish();
+        return film.play();
+      })
+      // Browsers that refuse to autoplay go straight to the page.
+      .catch(finish);
 
     for (const type of ["pointerdown", "keydown", "wheel"])
       window.addEventListener(type, finish, { signal, passive: true });

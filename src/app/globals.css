@@ -226,7 +226,7 @@ a {
 
 /* The homepage opens on the blast (components/blast). The startup script sets
    the attribute before first paint, and the page makes its entrance once the
-   last frame starts to burn away. */
+   white cuts away. */
 html[data-blast]::before {
   content: "";
   position: fixed;
@@ -248,39 +248,57 @@ html[data-blast] .reveal {
   width: 100%;
   height: 100%;
 }
-/* Beside the fire, where all three shots are dark. A phone has room below. */
-.blast-caption {
+/* Set on the drawing's stage (lib/blast.ts), which is 720 tall and centred. */
+.blast-line {
+  --unit: min(100vh / 720, 100vw / 700);
   position: fixed;
   z-index: 101;
-  top: 50%;
-  left: 9vw;
-  display: grid;
-  color: #fff3e4;
-  font-size: clamp(1.125rem, 1.7vw, 1.75rem);
-  line-height: 1.3;
-  font-variant-numeric: tabular-nums;
+  top: calc(50% + 216 * var(--unit));
+  left: 0;
+  right: 0;
+  color: #fff;
+  font-family: "Times New Roman", Times, "Liberation Serif", serif;
+  font-size: max(1.375rem, 38 * var(--unit));
+  line-height: 1;
+  text-align: center;
   translate: 0 -50%;
+  opacity: 0;
   pointer-events: none;
 }
-.blast-caption[hidden] {
-  display: none;
+.blast-mark {
+  position: fixed;
+  z-index: 101;
+  inset: 0;
+  width: 24vmin;
+  height: 24vmin;
+  margin: auto;
+  color: #fff;
+  pointer-events: none;
 }
-.blast-caption[data-now] {
-  color: #171717;
+/* Masked inside, so the shadow outside is not masked with it. */
+.blast-mark::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: currentColor;
+  mask: url("/logo.svg") center/contain no-repeat;
 }
-.blast-caption span + span {
-  min-height: 1lh;
-  opacity: 0.6;
+.blast-mark[data-on=""] {
+  visibility: hidden;
 }
-@media (max-aspect-ratio: 1) {
-  .blast-caption {
-    top: auto;
-    bottom: 16vh;
-    left: 0;
-    right: 0;
-    text-align: center;
-    translate: none;
-  }
+/* The hottest shots are as white as the mark. */
+.blast-mark[data-on="blast"] {
+  filter: drop-shadow(0 0 5px rgb(0 0 0 / 0.55))
+    drop-shadow(0 0 34px rgb(0 0 0 / 0.6));
+}
+.blast-mark[data-on="white"] {
+  color: #000;
+}
+.blast-mark[data-on="page"] {
+  color: var(--color-text);
+}
+html[data-landing] [data-mark] {
+  visibility: hidden;
 }
 
 /* Release the filter layer after entry, especially on long articles. */

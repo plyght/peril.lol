@@ -1,117 +1,117 @@
-// Fire, engine, bomb, now. Three fires seen head-on in the same framing, each
-// held for less time than the one before. public/blast.mp4 is the edit, solved
-// and rendered in Baku; this adds the captions, the white and the burn.
+// Stillness, then six blasts cut behind one pinned mark, then the page. The
+// face is drawn live so its lines and grain stay sharp. public/blast.mp4 holds
+// black for as long as the face is up, so one film keeps time for all of it.
 
 export const FILM = "/blast.mp4";
+export const FACE = "/blast-face.webp";
+export const GRAIN = "/blast-grain.png";
+export const LINE = "death is the real engine";
 
 const at = (frame: number) => frame / 24;
 
-type Shot = { start: number; name: string; year?: number; ago?: number };
+/** The face goes, and the line hangs on black. */
+export const DARK = at(42);
+export const BLAST = at(44);
+export const WHITEOUT = at(95);
+/** The page takes over while the mark flies to its place in it. */
+export const LAND = at(99);
+export const END = at(115);
 
-export const SHOTS: Shot[] = [
-  { start: at(0), name: "Fire", ago: 1_000_000 },
-  { start: at(30), name: "Engine", year: 1781 },
-  { start: at(50), name: "Fire", ago: 1_000_000 },
-  { start: at(55), name: "Engine", year: 1781 },
-  { start: at(59), name: "" },
-  { start: at(64), name: "Bomb", year: 1945 },
-  { start: at(107), name: "Now" },
+// Each push in snaps, then creeps.
+const PUSHES = [
+  { start: 0, zoom: 1.5 },
+  { start: 16, zoom: 1.85 },
+  { start: 31, zoom: 2.35 },
 ];
-export const BLAST = at(64);
-export const WHITEOUT = at(105);
-export const FILM_END = at(109);
-export const BURN = at(118);
-export const END = at(140);
+const SNAP = [10, 5, 1.5];
+
+const clamp = (value: number) => Math.min(1, Math.max(0, value));
+
+export function faceAt(time: number) {
+  // The nudge keeps a time that sits exactly on a frame from rounding down.
+  const frame = Math.floor(time * 24 + 1e-4);
+  const push = PUSHES.findLastIndex(({ start }) => start <= frame);
+  const { start, zoom } = PUSHES[push];
+  const since = frame - start;
+  return {
+    push,
+    zoom: zoom * (1 + since * 0.0012),
+    blur: push ? (SNAP[since] ?? 0) : 0,
+    light: clamp(frame / 9),
+    heat: clamp((frame - 12) / 28) ** 2,
+  };
+}
+
+export function lineAt(time: number) {
+  return time < BLAST ? clamp((time * 24 - 4) / 6) : 0;
+}
+
+/** How far the mark has flown from the centre to its place in the page. */
+export function flightAt(time: number) {
+  return 1 - (1 - clamp((time - LAND) / (END - LAND))) ** 4;
+}
 
 const vertex = `attribute vec2 p; void main() { gl_Position = vec4(p, 0., 1.); }`;
 
 const fragment = `
 precision highp float;
-uniform sampler2D film;
+uniform sampler2D film, face, grain;
 uniform vec2 size;
-uniform float flash, jolt, burn, clock;
+uniform float scene, push, zoom, blur, light, heat, dot;
 
-float hash(vec3 p) {
-  p = fract(p * vec3(.1031, .1030, .0973));
-  p += dot(p, p.yxz + 33.33);
-  return fract((p.x + p.y) * p.z);
-}
-float noise(vec3 p) {
-  vec3 i = floor(p), f = fract(p);
-  f = f * f * (3. - 2. * f);
-  return mix(
-    mix(mix(hash(i), hash(i + vec3(1,0,0)), f.x),
-        mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y),
-    mix(mix(hash(i + vec3(0,0,1)), hash(i + vec3(1,0,1)), f.x),
-        mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y), f.z);
-}
-float fbm(vec3 p) {
-  float v = 0., a = .5;
-  for (int i = 0; i < 4; i++) {
-    v += a * noise(p);
-    p = p * 2.07 + vec3(3.1, 1.7, 5.3);
-    a *= .5;
+const vec2 STAGE = vec2(1280., 720.);
+
+vec3 drawing() {
+  // The stage is 1280 by 720. A narrow screen crops its sides, not the eyes.
+  float unit = min(size.y / STAGE.y, size.x / 700.);
+  vec2 frag = vec2(gl_FragCoord.x, size.y - gl_FragCoord.y);
+  vec2 at = (frag - size * .5) / unit + STAGE * .5;
+  if (at.y < 0. || at.y > STAGE.y) return vec3(0.);
+  vec2 origin = vec2(640. - 922. * zoom, min(0., 280. - 255. * zoom));
+
+  float ink = 0.;
+  for (int i = 0; i < 16; i++) {
+    float a = float(i) * 2.39996;
+    vec2 off = vec2(cos(a), sin(a)) * sqrt(float(i) / 16.) * blur * 1.6;
+    vec2 uv = (at + off - origin) / zoom / vec2(1500., 500.);
+    vec2 inside = step(vec2(0.), uv) * step(uv, vec2(1.));
+    ink += texture2D(face, vec2(uv.x, 1. - uv.y)).r * inside.x * inside.y;
   }
-  return v;
+  ink /= 16.;
+
+  // Shadow is stippled like ink, so it thickens into the black of the drawing.
+  float d = length((at - vec2(690., 40. + 20. * push)) / vec2(1.25, 1.));
+  float lit = 1. - smoothstep(250. + 60. * heat, 520. + 100. * heat, d);
+  lit *= 1. - smoothstep(410., 535., at.y);
+  // Where the screen is taller than the stage, its top edge falls off too.
+  lit *= mix(1., smoothstep(0., 130., at.y), step(STAGE.y * unit + 1., size.y));
+  lit *= light;
+  float n = texture2D(grain, (frag / dot + push * vec2(47., 83.)) / 128.).r;
+  float tone = smoothstep(-.1, .1, lit * 1.2 - .1 - n);
+  return ink * tone * mix(vec3(.69, .706, .745), vec3(1., .588, .259), heat);
 }
-vec3 fire(float t) {
-  vec3 c = mix(vec3(.012, .004, .003), vec3(.34, .045, .01), smoothstep(0., .3, t));
-  c = mix(c, vec3(1., .3, .035), smoothstep(.22, .55, t));
-  c = mix(c, vec3(1., .72, .28), smoothstep(.5, .8, t));
-  return mix(c, vec3(1., .97, .88), smoothstep(.76, 1.05, t));
+
+vec3 footage() {
+  // Cover the screen, but on a phone keep most of the blast in view, as
+  // a strip of film with clean edges.
+  float aspect = size.x / size.y, wide = STAGE.x / STAGE.y;
+  float view = aspect > wide ? wide / aspect : max(1., .8 / aspect);
+  vec2 q = (gl_FragCoord.xy / size - .5) * view * vec2(aspect / wide, 1.) + .5;
+  return texture2D(film, q).rgb * step(0., q.y) * step(q.y, 1.);
 }
 
 void main() {
-  vec2 frag = gl_FragCoord.xy / size;
-  vec2 uv = (gl_FragCoord.xy * 2. - size) / min(size.y, size.x * 1.25);
-
-  // Cover the screen, but on a phone keep the whole flywheel in view and let
-  // the picture fall off into black above and below.
-  float aspect = size.x / size.y, wide = 16. / 9.;
-  float view = aspect > wide ? wide / aspect : max(1., .92 / aspect);
-  vec2 q = (frag - .5) * view * vec2(aspect / wide, 1.) + .5;
-  q += jolt * vec2(sin(clock * 91.), cos(clock * 77.));
-  vec3 color = texture2D(film, q).rgb;
-  float soft = .22 * smoothstep(1., 1.15, view);
-  color *= smoothstep(-.001, soft, q.y) * smoothstep(1.001, 1. - soft, q.y);
-
-  // Blown out first, then the exposure falls back through orange.
-  color = color * (1. + 1.6 * flash) + vec3(1., .5, .2) * flash * .4;
-  // Film spills an overexposed channel into the others instead of clipping it.
-  vec3 over = max(color - .82, 0.);
-  color = min(color, .82) + .18 * (1. - exp(-over * 3.)) + dot(over, vec3(.34)) * vec3(.05, .16, .42);
-  color = mix(color, vec3(1., .985, .95), smoothstep(.5, .97, flash));
-  color += (hash(vec3(gl_FragCoord.xy, clock * 61.)) - .5) * .07;
-
-  // The last frame burns away like film, and the page is behind it.
-  float alpha = 1.;
-  if (burn > 0.) {
-    float n = fbm(vec3(uv * 2.6, 2.)) * .75 + noise(vec3(uv * 13., 4.)) * .12;
-    float edge = n + length(uv) * .2 - burn * 1.25 + .12;
-    alpha = smoothstep(0., .02, edge);
-    float ember = smoothstep(.2, .0, edge);
-    color = mix(color, fire(.95 - ember * .75), smoothstep(.34, .1, edge));
-  }
-  gl_FragColor = vec4(clamp(color, 0., 1.) * alpha, alpha);
+  vec3 color = scene < .5 ? drawing() : scene < 1.5 ? vec3(0.) :
+    scene < 2.5 ? footage() : vec3(1.);
+  gl_FragColor = vec4(color, 1.);
 }`;
 
-export function shotAt(time: number) {
-  return SHOTS.findLast((shot) => shot.start <= time) ?? SHOTS[0];
-}
-
-export function agoAt(time: number, year: number) {
-  const shot = shotAt(time);
-  const ago = shot.ago ?? (shot.year ? year - shot.year : 0);
-  return ago ? `${ago.toLocaleString("en-US")} years ago` : "";
-}
-
-export function flashAt(time: number) {
-  if (time < BLAST) return 0;
-  if (time >= WHITEOUT) return Math.min(1, (time - WHITEOUT) / 0.12);
-  return Math.exp((BLAST - time) * 7);
-}
-
-export function createBlast(canvas: HTMLCanvasElement, film: HTMLVideoElement) {
+export function createBlast(
+  canvas: HTMLCanvasElement,
+  film: HTMLVideoElement,
+  face: HTMLImageElement,
+  grain: HTMLImageElement,
+) {
   const gl = canvas.getContext("webgl", { antialias: false, depth: false });
   if (!gl) return null;
   const program = gl.createProgram();
@@ -137,36 +137,52 @@ export function createBlast(canvas: HTMLCanvasElement, film: HTMLVideoElement) {
   );
   gl.enableVertexAttribArray(0);
   gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-  const uniform = (name: string) => gl.getUniformLocation(program, name);
-  const size = uniform("size");
-  const flash = uniform("flash");
-  const burn = uniform("burn");
-  const jolt = uniform("jolt");
-  const clock = uniform("clock");
-  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-  for (const [name, value] of [
-    [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE],
-    [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE],
-    [gl.TEXTURE_MIN_FILTER, gl.LINEAR],
-    [gl.TEXTURE_MAG_FILTER, gl.LINEAR],
-  ])
-    gl.texParameteri(gl.TEXTURE_2D, name, value);
+  // The film goes last, so its texture stays bound for each new frame.
+  for (const [unit, name, image, wrap] of [
+    [2, "grain", grain, gl.REPEAT],
+    [1, "face", face, gl.CLAMP_TO_EDGE],
+    [0, "film", null, gl.CLAMP_TO_EDGE],
+  ] as const) {
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    if (image)
+      gl.texImage2D(
+        gl.TEXTURE_2D,
+        0,
+        gl.LUMINANCE,
+        gl.LUMINANCE,
+        gl.UNSIGNED_BYTE,
+        image,
+      );
+    gl.uniform1i(gl.getUniformLocation(program, name), unit);
+  }
+
+  const size = gl.getUniformLocation(program, "size");
+  const uniforms = new Map<string, WebGLUniformLocation | null>();
+  const set = (name: string, value: number) => {
+    if (!uniforms.has(name))
+      uniforms.set(name, gl.getUniformLocation(program, name));
+    gl.uniform1f(uniforms.get(name) ?? null, value);
+  };
 
   return {
     draw(time: number) {
-      if (time < FILM_END)
+      const scene = [DARK, BLAST, WHITEOUT].filter((cut) => time >= cut).length;
+      if (scene === 2)
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, film);
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.uniform2f(size, canvas.width, canvas.height);
-      gl.uniform1f(flash, flashAt(time));
-      gl.uniform1f(
-        jolt,
-        time < BLAST ? 0 : 0.014 * Math.exp((BLAST - time) * 4),
-      );
-      gl.uniform1f(burn, Math.max(0, (time - BURN) / (END - BURN)));
-      // Film runs at 24, so grain and shake step with it.
-      gl.uniform1f(clock, Math.floor(time * 24) / 24);
+      set("scene", scene);
+      for (const [name, value] of Object.entries(faceAt(time)))
+        set(name, value);
+      // Dots keep their size on screen however dense its pixels are.
+      set("dot", Math.max(1, (canvas.width / innerWidth) * 0.7));
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     },
     destroy() {
