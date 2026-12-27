@@ -29,9 +29,10 @@ const enlist = (el, x) => { el.actor = x; x.seen = true; live.add(x); watch.obse
 /* ---------- his eye ----------
    Three ink layers from his own drawing (brow, upper lid, lower lid), one cell 680 x 620. The lids move
    in thin upright strips, so every stroke he drew bends with them. */
-const CW = 680, CH = 620, sheet = new Image(); let ink = null, colour = "";
+const CW = 680, CH = 620, sheet = new Image(); let ink = null, colour = "", night = false;
 function tint() {
   colour = getComputedStyle(document.documentElement).color;
+  const dot = document.createElement("canvas").getContext("2d", { willReadFrequently: true }); dot.fillStyle = colour; dot.fillRect(0, 0, 1, 1); night = dot.getImageData(0, 0, 1, 1).data[1] > 128;
   ink ||= document.createElement("canvas"); ink.width = CW; ink.height = CH * 3;
   const c = ink.getContext("2d"); c.drawImage(sheet, 0, 0); c.globalCompositeOperation = "source-in"; c.fillStyle = colour; c.fillRect(0, 0, CW, CH * 3);
   sprites.clear();
@@ -52,9 +53,14 @@ function drawEye(c, { open: o, gx, gy, brow, strip = 10 }) {
     for (let x = 648; x >= 100; x -= 12) c.lineTo(x, Math.max(along(OVER, x) + 5, along(UNDER, x) + lift(o, x) - 6));
     c.clip();
     const r = 126 - wide * 30, cx = 350 + gx * (118 + wide * 12), cy = 478 - wide * 22 + gy * (10 + wide * 20);
-    c.fillStyle = colour; c.beginPath(); c.arc(cx, cy, r, 0, 7); c.fill();
+    c.fillStyle = colour;
+    if (night) { // light ink on a dark page: the white of the eye is filled in and the iris left dark, or it would be a negative
+      c.beginPath(); for (let x = 112; x <= 640; x += 12) c.lineTo(x, along(UNDER, x) + lift(o, x) + 9);
+      for (let x = 640; x >= 112; x -= 12) c.lineTo(x, Math.max(along(OVER, x) - 7 + wide * 7, along(UNDER, x) + lift(o, x) + 9)); c.fill();
+      c.globalCompositeOperation = "destination-out"; c.beginPath(); c.arc(cx, cy, r, 0, 7); c.fill(); c.globalCompositeOperation = "source-over";
+    } else { c.beginPath(); c.arc(cx, cy, r, 0, 7); c.fill(); }
     if (wide > .08) {
-      c.globalCompositeOperation = "destination-out"; c.globalAlpha *= Math.min(1, wide * 2.4);
+      if (!night) c.globalCompositeOperation = "destination-out"; c.globalAlpha *= Math.min(1, wide * 2.4);
       for (let i = 0; i < 17; i++) {
         const a = .1 + i * .185 + Math.sin(i * 7.3) * .05, from = r * (.56 + .06 * Math.sin(i * 3.1)), to = r * (.8 + .09 * Math.sin(i * 5.7)), w = 2.4 + 1.3 * Math.sin(i * 2.3), m = (from + to) / 2;
         c.beginPath(); c.moveTo(cx + Math.cos(a) * from, cy + Math.sin(a) * from);
@@ -378,7 +384,20 @@ const size = () => { sizeName(); sizeWords(); requestAnimationFrame(pair.size); 
 let seen = 0; new ResizeObserver(() => { const w = innerWidth + "x" + $("#writing").offsetHeight; if (w !== seen) { seen = w; size(); } }).observe(document.body);
 document.fonts.ready.then(size);
 // the page takes the album's colours while the player is touched; the ink follows
-let fading = 0; new MutationObserver(() => { const until = performance.now() + 900; cancelAnimationFrame(fading); const go = (n) => { if (ink && getComputedStyle(document.documentElement).color !== colour) { tint(); live.forEach(wake); } if (n < until) fading = requestAnimationFrame(go); }; fading = requestAnimationFrame(go); }).observe(document.documentElement, { attributes: true, attributeFilter: ["style", "class"] });
+let fading = 0; const follow = () => { const until = performance.now() + 900; cancelAnimationFrame(fading); const go = (n) => { if (ink && getComputedStyle(document.documentElement).color !== colour) { tint(); live.forEach(wake); } if (n < until) fading = requestAnimationFrame(go); }; fading = requestAnimationFrame(go); };
+const root = document.documentElement, probe = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+function hue() { // the strongest hue the player offers, as oklch
+  let best = [0, 0];
+  for (const v of ["accent", "bg", "secondary"]) { const x = root.style.getPropertyValue("--color-" + v); if (!x) continue;
+    probe.fillStyle = "#808080"; probe.fillStyle = x; probe.fillRect(0, 0, 1, 1);
+    const [R, G, B] = [...probe.getImageData(0, 0, 1, 1).data].map((n) => (n /= 255, n > .04045 ? ((n + .055) / 1.055) ** 2.4 : n / 12.92));
+    const l = Math.cbrt(.4122 * R + .5363 * G + .0515 * B), m = Math.cbrt(.2119 * R + .6807 * G + .1074 * B), s = Math.cbrt(.0883 * R + .2817 * G + .63 * B);
+    const a = 1.978 * l - 2.4286 * m + .4506 * s, b = .0259 * l + .7828 * m - .8087 * s, C = Math.hypot(a, b); if (C > best[0]) best = [C, (Math.atan2(b, a) * 180 / Math.PI + 360) % 360]; }
+  const c = String(+clamp((best[0] - .008) / .06).toFixed(3)), h = String(Math.round(best[1]));
+  if (root.style.getPropertyValue("--c") !== c) root.style.setProperty("--c", c); if (root.style.getPropertyValue("--h") !== h) root.style.setProperty("--h", h);
+}
+new MutationObserver(() => { if (root.classList.contains("themed-by-cover")) hue(); follow(); }).observe(root, { attributes: true, attributeFilter: ["style", "class", "data-theme"] });
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", follow);
 sheet.onload = () => { tint(); size(); enlist(host, name); words.forEach(({ word, a }) => enlist(a, word)); enlist($("#writing"), pair); rest(); };
 sheet.src = "eye.webp";
 })();
