@@ -4,12 +4,23 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>plyght eyes preview</title>
-<meta name="claude:search" content="A personal homepage draft in black ink on white. Two large hand-drawn eyes sit in opposite corners and follow the pointer, with a short bio, projects, essays and contact in the other two corners. Pointing at a project or essay changes the page.">
+<meta name="claude:search" content="A personal homepage draft in black and white ink with light and dark modes. Two large hand-drawn eyes sit in opposite corners and follow the pointer, with a short bio, projects, essays and contact in the other two corners. Pointing at a project or essay changes the page.">
 <meta name="description" content="High school senior from D.C., engineering intern at Ghost, solo founder of Semicentric.">
 <link rel="preload" href="fonts/instrument.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="kit/kit.css">
 <link rel="stylesheet" href="style.css">
 <script src="kit/track.js"></script>
+<script>
+// data-theme on <html> wins over the system, for scripts that ask the system too
+(() => {
+  const real = matchMedia.bind(window), root = document.documentElement;
+  window.matchMedia = (q) => {
+    const m = real(q), want = /prefers-color-scheme:\s*(dark|light)/.exec(q)?.[1]; if (!want) return m;
+    const now = () => root.dataset.theme ? root.dataset.theme === want : m.matches;
+    return { media: q, get matches() { return now(); }, addEventListener(t, f, o) { m.addEventListener(t, f, o); new MutationObserver(() => f({ matches: now(), media: q })).observe(root, { attributes: true, attributeFilter: ["data-theme"] }); }, removeEventListener(t, f) { m.removeEventListener(t, f); } };
+  };
+})();
+</script>
 </head>
 <body>
 <main class="page">

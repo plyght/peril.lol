@@ -35,7 +35,6 @@
   // ---- the visit: what moved and when (Nora), and what the page looked like (Superdetermine) ----
   const born = performance.now(), activity = []; let px = innerWidth / 2, py = innerHeight * .7, seen = false;
   const moved = (d) => { const s = Math.floor((performance.now() - born) / 1000); activity[s] = (activity[s] || 0) + d; };
-  const NIGHT = { "--color-bg": "#0a0b0d", "--color-text": "#eceded", "--color-secondary": "#a2a5aa", "--color-border": "#33363b", "--color-dim": "#8a8d92" };
   const snaps = [];
   function snapshot() {
     const copy = page.cloneNode(true), from = $$("canvas", page), to = $$("canvas", copy);
@@ -77,7 +76,7 @@
       const at = (i, front) => i < front ? `translate(${left}px,${foot + 50}px) scale(${k})` : `translate(${left + (i - front) * 10}px,${foot - (i - front) * LIP}px) scale(${k * (1 - (i - front) * .012)})`;
       const cards = list.map((s, i) => {
         const c = make("snap", stack); c.style.width = W + "px"; c.style.height = H + "px"; c.style.zIndex = 20 - i;
-        if (s.night) for (const [p, v] of Object.entries(NIGHT)) c.style.setProperty(p, v);
+        if (s.night) c.classList.add("asleep");
         c.append(s.copy); make("when", c).textContent = s.name; c.style.opacity = 0; c.style.transform = `translate(${left}px,${foot + 24}px) scale(${k})`; c.style.transitionDelay = i * 35 + "ms"; return c;
       });
       stack.offsetWidth; let front = -1;
@@ -128,7 +127,7 @@
     },
 
     nora(row) {
-      for (const k in NIGHT) root.style.setProperty(k, NIGHT[k]);
+      root.classList.add("asleep");
       Eyes.sleep(true);
       const chart = make("night", air), tick = () => { // how much the pointer has moved, second by second
         const total = Math.floor((performance.now() - born) / 1000) + 1, n = 90, from = total - n, v = Array.from({ length: n }, (_, i) => activity[from + i] || 0), max = Math.max(600, ...v);
@@ -136,7 +135,7 @@
         v.forEach((a, i) => { chart.children[i].style.transform = `scaleY(${Math.max(.006, Math.sqrt(a / max))})`; });
       };
       tick(); const t = setInterval(tick, 250); chart.offsetWidth; chart.classList.add("in");
-      return { leave() { clearInterval(t); for (const k in NIGHT) root.style.removeProperty(k); Eyes.sleep(false); chart.classList.remove("in"); setTimeout(() => chart.remove(), 600); } };
+      return { leave() { clearInterval(t); root.classList.remove("asleep"); Eyes.sleep(false); chart.classList.remove("in"); setTimeout(() => chart.remove(), 600); } };
     },
 
     shape(row) {
@@ -261,6 +260,26 @@
     if (e.metaKey || e.ctrlKey) return; e.preventDefault(); const how = await Peril.copyEmail(); mail.style.minWidth = mail.offsetWidth + "px";
     if (how === "copied") { mw.textContent = "Copied"; $("#say").textContent = "Email address copied"; setTimeout(() => { mw.textContent = said; $("#say").textContent = ""; }, 1400); } else location.href = mail.href;
   });
+  // the player writes the sleeve's palette on <html>; keep its hue, at a strength that stays clean on this paper
+  const probe = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  function song() {
+    const on = root.classList.contains("themed-by-cover"), dark = matchMedia("(prefers-color-scheme: dark)").matches;
+    let ink = "";
+    if (on) {
+      probe.fillStyle = root.style.getPropertyValue("--color-accent"); probe.fillRect(0, 0, 1, 1);
+      const [r, g, b] = [...probe.getImageData(0, 0, 1, 1).data].map((v) => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4);
+      const l = Math.cbrt(.4122 * r + .5363 * g + .0815 * b), m = Math.cbrt(.2119 * r + .6807 * g + .1074 * b), s = Math.cbrt(.0883 * r + .2817 * g + .63 * b);
+      const A = 1.978 * l - 2.4286 * m + .4506 * s, B = .0259 * l + .7828 * m - .8087 * s, c = Math.hypot(A, B); let h = (Math.atan2(B, A) * 180 / Math.PI + 360) % 360;
+      if (h > 36 && h < 95) h = 36; else if (h >= 95 && h < 148) h = 148; // ochre and olive are where it turns to mud
+      if (c > .035) ink = `oklch(${dark ? .67 : .5} .18 ${h.toFixed()})`; // full ink or none: half strength is brown on white, pastel on black
+    }
+    if (ink) root.style.setProperty("--song", ink); root.toggleAttribute("data-song", !!ink);
+  }
+  let theme = getComputedStyle(root).colorScheme + matchMedia("(prefers-color-scheme: dark)").matches;
+  const themed = () => { const now = getComputedStyle(root).colorScheme + matchMedia("(prefers-color-scheme: dark)").matches; if (now === theme) return; theme = now; stop(); snaps.length = 0; setTimeout(() => { if (!act && !snaps.length) snapshot(); }, 1000); };
+  new MutationObserver(() => { song(); themed(); }).observe(root, { attributes: true, attributeFilter: ["class", "data-theme"] });
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { song(); themed(); });
+
   // they arrive as a face, closed, then go to their corners
   if (page.classList.contains("parting")) {
     const [l, r] = Eyes.pair.map((e) => e.canvas), bl = l.getBoundingClientRect(), br = r.getBoundingClientRect(), y = innerHeight / 2, gap = bl.width * .09;

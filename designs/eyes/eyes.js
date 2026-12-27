@@ -110,6 +110,7 @@ window.Eyes = (() => {
   new ResizeObserver(size).observe(pair[0].canvas);
   // colour follows the page (night, and the player's album colours)
   let tinting = 0; const follow = () => { cancelAnimationFrame(tinting); const until = performance.now() + 900; const go = (n) => { if (ink && getComputedStyle(document.body).color !== inkColor) { tint(); draw(); } if (n < until) tinting = requestAnimationFrame(go); }; tinting = requestAnimationFrame(go); };
-  new MutationObserver(follow).observe(document.documentElement, { attributes: true, attributeFilter: ["style"] });
+  new MutationObserver(follow).observe(document.documentElement, { attributes: true, attributeFilter: ["style", "class", "data-theme"] });
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", follow);
   return { look, mood(m) { mood = m; pose(); }, sleep(v) { shut = v; pose(); }, pair };
 })();

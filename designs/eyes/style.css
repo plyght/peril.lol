@@ -2,9 +2,20 @@
 @font-face{font-family:News;src:url(fonts/newsreader.woff2) format("woff2");font-weight:200 800;font-display:swap}
 @font-face{font-family:PlexMono;src:url(fonts/plex.woff2) format("woff2");font-display:swap}
 :root{
-  --color-bg:#fcfcfc;--color-surface:#f1f1f1;--color-border:#dcdcdc;--color-text:#0b0b0b;
-  --color-secondary:#626262;--color-dim:#747474;--color-accent:#0b0b0b;--color-accent-wash:#ececec;
-  --out:cubic-bezier(.23,1,.32,1);--inout:cubic-bezier(.77,0,.175,1);color-scheme:light}
+  color-scheme:light dark;
+  --out:cubic-bezier(.23,1,.32,1);--inout:cubic-bezier(.77,0,.175,1);
+  /* important, because the player writes its own album colours inline: only --song is let through */
+  --color-bg:light-dark(#fcfcfc,#0c0c0c)!important;--color-surface:light-dark(#f1f1f1,#1a1a1a)!important;--color-border:light-dark(#dcdcdc,#333)!important;
+  --color-text:light-dark(#0b0b0b,#f2f2f2)!important;--color-secondary:light-dark(#626262,#a0a0a0)!important;--color-dim:light-dark(#747474,#8a8a8a)!important;
+  --color-accent:var(--color-text)!important;--color-accent-wash:light-dark(#ececec,#222)!important}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+/* the song: the ink takes the sleeve's hue, the paper stays clean */
+:root[data-song]{--color-text:var(--song)!important}
+/* Nora: lights out. When it is dark already, it goes darker */
+:root.asleep{--color-bg:light-dark(#0a0b0d,#000)!important;--color-text:light-dark(#eceded,#83888f)!important;--color-secondary:light-dark(#a2a5aa,#a3a7ad)!important;--color-border:light-dark(#33363b,#26282c)!important;--color-dim:#8a8d92!important}
+.snap{--color-bg:light-dark(#fcfcfc,#1b1b1b);--color-border:light-dark(#dcdcdc,#3d3d3d)}
+.snap.asleep{--color-bg:light-dark(#0a0b0d,#000);--color-text:light-dark(#eceded,#83888f);--color-secondary:#a2a5aa;--color-border:#33363b}
 *{box-sizing:border-box;margin:0;padding:0}
 html{font-size:clamp(100%,min(1.11vw,1.78svh),150%);background:var(--color-bg);transition:background-color .5s var(--out);-webkit-text-size-adjust:100%}
 body{font:450 1.0625rem/1.6 Instrument,system-ui,sans-serif;color:var(--color-text);-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;overflow-x:clip;transition:color .5s var(--out)}
@@ -54,7 +65,12 @@ a .w{pointer-events:auto}
 }
 
 /* the player */
-#music{position:relative;flex:0 0 auto;width:min(270px,100%);display:flex;justify-content:flex-end;font-size:.9375rem;transition:opacity .3s}
+#music{position:relative;flex:0 1 auto;min-width:0;max-width:19rem;font-size:.9375rem;line-height:1.35;transition:opacity .3s}
+#music>a{max-width:100%}
+#music a>span:last-child:not([data-sleeve])>span>span{margin-inline-start:0}
+/* song over artist, so a long name has the whole line */
+#music a>span:last-child:not([data-sleeve])>span:first-child>span>span>span{display:none}
+#music a>span:last-child:not([data-sleeve])>span+span{display:block;font-size:.8125rem}
 
 /* ---- what happens when you touch a line ---- */
 #act{position:absolute;inset:0;pointer-events:none}
@@ -109,7 +125,7 @@ a .w{pointer-events:auto}
 /* Nora: asleep, with what you did today */
 .night{position:fixed;left:0;right:0;bottom:0;height:34vh;display:flex;align-items:flex-end;gap:3px;padding:0 24px;opacity:0;transition:opacity .6s var(--out)}
 .night.in{opacity:1}
-.night u{flex:1;background:#2b2f35;height:100%;transition:transform .25s linear;transform-origin:50% 100%}
+.night u{flex:1;background:light-dark(#2b2f35,#2a2c30);height:100%;transition:transform .25s linear;transform-origin:50% 100%}
 [data-act=nora] .ln:not(.on) .w{opacity:.5}
 [data-act=nora] .txt{animation:breathe 5s ease-in-out infinite}
 @keyframes breathe{50%{opacity:.72}}
@@ -141,9 +157,9 @@ a .w{pointer-events:auto}
   .writing a{padding:8px 0;gap:0 16px}
   .writing b{line-height:1.25}
   .end{flex-direction:column;align-items:flex-start;gap:16px}
+  #music{max-width:100%}
   .links a{padding:10px 0}
   .note{display:none}
-  #music{justify-content:flex-start}
 }
 @media(prefers-reduced-motion:reduce){
   .w,.eye,.txt,html,body,.snap,.finder,.night{transition-duration:.01ms!important;transition-delay:0s!important}
