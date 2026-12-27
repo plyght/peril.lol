@@ -1,8 +1,11 @@
 @font-face{font-family:Host;src:url(sans.woff2) format("woff2");font-weight:300 800;font-display:swap}
 @font-face{font-family:Libertinus;src:url(serif.woff2) format("woff2");font-weight:400;font-display:swap}
-html{--color-bg:#e7e9e8;--color-surface:#dcdfde;--color-border:#c9cdcc;--color-text:#0c0d0d;--color-secondary:#535857;--color-dim:#535857;
-  --out:cubic-bezier(.22,1,.36,1);font-size:clamp(15px,1.112vw,20px);--gutter:clamp(28px,2.8vw,56px);
-  color-scheme:light;background:var(--color-bg);color:var(--color-text);transition:background-color .45s ease,color .45s ease}
+/* Important, so the player cannot repaint the page: the cover belongs in the letters. */
+html{color-scheme:light;--color-bg:#e7e9e8!important;--color-surface:#dcdfde!important;--color-border:#c9cdcc!important;--color-text:#0c0d0d!important;--color-secondary:#535857!important;--color-dim:#535857!important;--color-accent:#0c0d0d!important;--color-accent-wash:#dcdfde!important}
+@media (prefers-color-scheme:dark){html:not([data-theme=light]){color-scheme:dark;--color-bg:#000!important;--color-surface:#161616!important;--color-border:#2a2a2a!important;--color-text:#f1f1ef!important;--color-secondary:#9b9b99!important;--color-dim:#9b9b99!important;--color-accent:#f1f1ef!important;--color-accent-wash:#161616!important}}
+html[data-theme=dark]{color-scheme:dark;--color-bg:#000!important;--color-surface:#161616!important;--color-border:#2a2a2a!important;--color-text:#f1f1ef!important;--color-secondary:#9b9b99!important;--color-dim:#9b9b99!important;--color-accent:#f1f1ef!important;--color-accent-wash:#161616!important}
+html{--out:cubic-bezier(.22,1,.36,1);font-size:clamp(15px,1.112vw,20px);--gutter:clamp(28px,2.8vw,56px);
+  background:var(--color-bg);color:var(--color-text);transition:background-color .45s ease,color .45s ease}
 *{box-sizing:border-box}
 body{margin:0;background:none;font:450 1rem/1.5 Host,system-ui,sans-serif;-webkit-font-smoothing:antialiased;font-synthesis:none;overflow-x:clip}
 h1,h2,p,ul{margin:0;padding:0;font:inherit}
@@ -20,7 +23,8 @@ a,button{color:inherit;text-decoration:none;font:inherit;background:none;border:
 #bio{grid-area:1/1/2/4;font-size:1.5rem;line-height:1.38;letter-spacing:-.01em;max-width:38em}
 #name{grid-area:2/1/3/4;position:relative;z-index:0;height:calc(392*var(--u))}
 #trigger{display:block;position:relative;width:calc(1511*var(--u));height:100%;outline-offset:12px;-webkit-tap-highlight-color:transparent}
-#trigger svg,#trigger canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+#trigger svg,#trigger canvas{position:absolute;pointer-events:none;overflow:visible}
+#trigger svg{inset:0;width:100%;height:100%}
 #trigger path{fill:var(--color-text);stroke:var(--color-text);stroke-width:0;transition:fill .45s ease,stroke .45s ease,fill-opacity .5s var(--out),stroke-width .3s var(--out)}
 #trigger g{transform-box:fill-box}
 #trigger.ghost path{fill-opacity:0;stroke-width:1.5}
