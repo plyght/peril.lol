@@ -1,0 +1,68 @@
+@font-face{font-family:Host;src:url(sans.woff2) format("woff2");font-weight:300 800;font-display:swap}
+@font-face{font-family:Libertinus;src:url(serif.woff2) format("woff2");font-weight:400;font-display:swap}
+html{--color-bg:#e7e9e8;--color-surface:#dcdfde;--color-border:#c9cdcc;--color-text:#0c0d0d;--color-secondary:#535857;--color-dim:#535857;
+  --out:cubic-bezier(.22,1,.36,1);font-size:clamp(15px,1.112vw,20px);--gutter:clamp(28px,2.8vw,56px);
+  color-scheme:light;background:var(--color-bg);color:var(--color-text);transition:background-color .45s ease,color .45s ease}
+*{box-sizing:border-box}
+body{margin:0;background:none;font:450 1rem/1.5 Host,system-ui,sans-serif;-webkit-font-smoothing:antialiased;font-synthesis:none;overflow-x:clip}
+h1,h2,p,ul{margin:0;padding:0;font:inherit}
+ul{list-style:none}
+a,button{color:inherit;text-decoration:none;font:inherit;background:none;border:0;padding:0;text-align:start;cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:2px solid var(--color-text);outline-offset:4px;border-radius:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+::selection{background:var(--color-text);color:var(--color-bg)}
+
+/* Read down: who he is, his name, then what he made, wrote and where to find him.
+   Each list starts under the letter that lights for it: Work at p, Writing at y, Contact at h. */
+#page{--pad:clamp(28px,4.2svh,72px);--u:calc((100vw - 2*var(--gutter))/1840); /* one drawing unit */
+  position:relative;display:grid;grid-template-columns:calc(471*var(--u)) calc(587*var(--u)) 1fr;grid-template-rows:auto auto auto;
+  align-content:space-between;row-gap:clamp(28px,4.4svh,64px);min-height:100svh;padding:var(--pad) var(--gutter)}
+#bio{grid-area:1/1/2/4;font-size:1.5rem;line-height:1.38;letter-spacing:-.01em;max-width:38em}
+#name{grid-area:2/1/3/4;position:relative;z-index:0;height:calc(392*var(--u))}
+#trigger{display:block;position:relative;width:calc(1511*var(--u));height:100%;outline-offset:12px;-webkit-tap-highlight-color:transparent}
+#trigger svg,#trigger canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+#trigger path{fill:var(--color-text);stroke:var(--color-text);stroke-width:0;transition:fill .45s ease,stroke .45s ease,fill-opacity .5s var(--out),stroke-width .3s var(--out)}
+#trigger g{transform-box:fill-box}
+#trigger.ghost path{fill-opacity:0;stroke-width:1.5}
+.col{grid-row:3;position:relative;z-index:1;padding-right:28px;min-width:0}
+#rest{display:flex;flex-direction:column;gap:22px;padding-right:0}
+
+h2{font-size:.94rem;color:var(--color-secondary);margin-bottom:8px}
+p{text-wrap:pretty}
+p a{font-weight:650}
+li a,li button{display:block;transition:color .2s ease}
+
+#work li a{padding:4px 0}
+#work b{display:block;font-weight:650;font-size:1.06rem;line-height:1.3;letter-spacing:-.005em}
+#work li span.t{display:block;color:var(--color-secondary);font-size:.875rem;line-height:1.4;transition:color .2s ease;text-wrap:pretty}
+
+#writing li a{font:400 1.31rem/1.2 Libertinus,Georgia,serif;padding:5px 0;text-wrap:pretty}
+#writing li time{display:block;font:450 .8125rem/1.4 Host,sans-serif;color:var(--color-secondary);margin-top:1px;transition:color .2s ease}
+#writing h2{margin-bottom:4px}
+
+#contact li a,#contact li button{padding:4px 0;font-size:1.06rem;line-height:1.35;font-weight:500;white-space:nowrap}
+#music{min-height:44px}
+#music a{max-width:100%!important;margin:0!important;justify-self:start!important}
+#contact :focus-visible{outline-offset:1px}
+#wrestle{cursor:default}
+
+@media (hover:hover){
+  .col ul:has(a:hover,button:hover) li:not(:hover)>*{color:var(--color-secondary)}
+  #work li:hover .t,#writing li:hover time{color:var(--color-text)}
+  p a:hover{text-decoration:underline;text-underline-offset:.2em;text-decoration-thickness:1.5px}
+}
+.w{display:inline-block}
+
+/* Phone: the name stays on top, and its letters answer for the part you are reading. */
+@media (max-width:900px){
+  html{font-size:17px;--gutter:24px}
+  #page{--u:calc((100vw - 2*var(--gutter))*.72/1201);display:block;padding:0 var(--gutter) 72px}
+  #name{position:sticky;top:0;z-index:2;height:auto;margin:0 calc(-1*var(--gutter)) 16px;padding:22px var(--gutter);background:var(--color-bg);transition:background-color .45s ease}
+  #trigger{width:calc(1201*var(--u));height:calc(392*var(--u))}
+  #bio{font-size:1.24rem;line-height:1.42}
+  .col{padding:0;margin-top:56px}#rest{gap:48px}
+  #work b{font-size:20px}#work li span.t{font-size:16px}#work li a{padding:9px 0}
+  #writing li a{font-size:26px;padding:11px 0}#writing li time{font-size:15px}
+  #contact li a,#contact li button{font-size:20px;padding:9px 0}
+}
+@media (prefers-reduced-motion:reduce){html,#name,#trigger path{transition-duration:.01s}}
