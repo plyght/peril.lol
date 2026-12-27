@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>plyght split preview</title>
+<meta name="claude:search" content="A personal homepage draft split down the middle, white on the left with projects and black on the right with essays. The name plyght crosses the seam and a hand-drawn eye sits on each side. The large letters misbehave when the eyes look away.">
+<meta name="description" content="High school senior from D.C., engineering intern at Ghost, solo founder of Semicentric.">
+<link rel="preload" href="plyght.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="kit/kit.css">
+<link rel="stylesheet" href="style.css">
+<script src="kit/track.js"></script>
+</head>
+<body>
+<div id="page">
+  <main class="layer" id="base">
+    <h1 class="sr">plyght</h1>
+    <div class="stage"></div>
+    <div class="pair">
+      <p class="l">I’m a high school senior from D.C.,</p>
+      <p class="r">and I’m currently an engineering intern at <a data-do="ghost" href="https://ghost.ai" target="_blank" rel="noopener noreferrer">Ghost</a>.</p>
+    </div>
+    <div class="pair">
+      <p class="l">I’ve also worked at <a data-do="char" href="https://char.com" target="_blank" rel="noopener noreferrer">Char</a>,</p>
+      <p class="r">and I’m the solo founder of <a data-do="semicentric" href="https://semicentric.co" target="_blank" rel="noopener noreferrer">Semicentric</a>, a security and robotics company.</p>
+    </div>
+    <div class="pair main">
+      <section class="l" aria-labelledby="h-work">
+        <h2 id="h-work">I build things to solve problems I have</h2>
+        <ul id="work"></ul>
+      </section>
+      <section class="r" id="ideas" aria-labelledby="h-ideas">
+        <h2 id="h-ideas">and work on ideas I believe in.</h2>
+        <ul id="writing"></ul>
+      </section>
+    </div>
+    <div class="pair">
+      <p class="l">Outside of school and work,</p>
+      <p class="r">I <i data-do="wrestle">wrestle</i>, <i data-do="read">read</i>, and <a data-do="photos" href="https://peril.lol/photos">take photos</a>.</p>
+    </div>
+    <div class="pair end">
+      <p class="l links" id="links"><button type="button" id="mail"></button></p>
+      <div class="r slot"></div>
+    </div>
+  </main>
+  <canvas id="stage" aria-hidden="true"></canvas>
+  <button type="button" id="lids" aria-pressed="false" aria-label="Close the eyes"></button>
+  <div id="seam" role="slider" tabindex="0" aria-label="Where the light side ends" aria-orientation="horizontal" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"></div>
+  <div id="music"></div>
+</div>
+<p id="say" class="sr" role="status"></p>
+<script src="kit/kit.js"></script>
+<script src="eyes.js"></script>
+<script src="letters.js"></script>
+<script src="page.js"></script>
+</body>
+</html>
